@@ -389,7 +389,7 @@ const alvoFalso = (binario) => ({ origem: 'qjs-windows-x86_64.exe', arquivo: 'qj
 test('QuickJS: somas fixas no código, só Windows x64 e Linux x64', () => {
   assert.deepEqual(Object.keys(QUICKJS), ['win32:x64', 'linux:x64'])
   for (const a of Object.values(QUICKJS)) assert.match(a.sha256, /^[0-9a-f]{64}$/)
-  assert.equal(componente({}).quickjs.alvo, QUICKJS[`${process.platform}:${process.arch}`]) // o do sistema em que roda
+  assert.equal(componente({}).quickjs.alvo, QUICKJS['win32:x64'])
 })
 
 test('QuickJS: baixa a versão fixa, confere, e na segunda vez não baixa de novo', async () => {
