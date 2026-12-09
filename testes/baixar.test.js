@@ -8,11 +8,12 @@ import os from 'node:os'
 import path from 'node:path'
 import {
   validarLink, argsYtDlp, EXTRACTORS, traduzirErroYtDlp, lerSomas, nomeDoExecutavel, ComponenteYtDlp, REPO,
+  ComponenteQuickJs, QUICKJS, REPO_QJS, VERSAO_QJS,
 } from '../src/baixar.js'
 import { higienizarNome, nomeDoTitulo, nomeLivre, nomeSeguro } from '../src/memes.js'
 
 // ---------- links ----------
-test('aceita só os hosts do X e do TikTok, já normalizados', () => {
+test('X e TikTok: hosts aceitos, já normalizados', () => {
   const casos = {
     'https://x.com/a/status/1': ['https://x.com/a/status/1', 'x'],
     'https://www.x.com/a/status/1?s=20&t=abc': ['https://www.x.com/a/status/1', 'x'],
@@ -32,19 +33,44 @@ test('aceita só os hosts do X e do TikTok, já normalizados', () => {
   }
 })
 
-test('YouTube é recusado com mensagem própria', () => {
-  for (const l of ['https://www.youtube.com/watch?v=x', 'https://youtu.be/x', 'https://m.youtube.com/shorts/x', 'music.youtube.com/watch?v=x']) {
-    assert.throws(() => validarLink(l), (e) => e.codigo === 'link-youtube' && /YouTube não é suportado/.test(e.message), l)
+test('YouTube: todo formato de link de vídeo vira watch?v=ID (o v= não se perde)', () => {
+  const url = 'https://www.youtube.com/watch?v=jNQXAC9IVRw'
+  for (const l of [
+    url, 'https://youtube.com/watch?v=jNQXAC9IVRw&list=PL123&t=5', 'https://m.youtube.com/watch?feature=share&v=jNQXAC9IVRw',
+    'https://youtu.be/jNQXAC9IVRw?si=abc', 'youtu.be/jNQXAC9IVRw', 'https://www.youtube.com/shorts/jNQXAC9IVRw',
+    'https://music.youtube.com/watch?v=jNQXAC9IVRw&si=x', 'https://www.youtube.com/live/jNQXAC9IVRw/',
+    'https://www.youtube.com/embed/jNQXAC9IVRw', 'https://www.youtube-nocookie.com/embed/jNQXAC9IVRw',
+  ]) {
+    assert.deepEqual(validarLink(l), { url, site: 'youtube' }, l)
   }
 })
 
-test('outros links são recusados (citando que YouTube também não vale)', () => {
+test('YouTube: playlist, canal e o resto são recusados com o motivo', () => {
+  const casos = {
+    'https://www.youtube.com/playlist?list=PL123': 'link-playlist',
+    'https://www.youtube.com/embed/videoseries?list=PL123': 'link-playlist',
+    'https://www.youtube.com/watch?list=PL123': 'link-playlist',
+    'https://www.youtube.com/@fulano': 'link-canal',
+    'https://www.youtube.com/@fulano/shorts': 'link-canal',
+    'https://www.youtube.com/channel/UC123': 'link-canal',
+    'https://www.youtube.com/': 'link',
+    'https://www.youtube.com/results?search_query=gato': 'link',
+    'https://www.youtube.com/watch?v=curto': 'link',
+    'https://youtu.be/': 'link',
+    'https://youtube.com.golpe.com/watch?v=jNQXAC9IVRw': 'link-site',
+    'https://youtube.com@golpe.com/watch': 'link-site',
+    'https://youtube.com:8443/watch?v=jNQXAC9IVRw': 'link',
+  }
+  for (const [l, codigo] of Object.entries(casos)) assert.throws(() => validarLink(l), { codigo }, l)
+})
+
+test('outros links são recusados (citando os sites que valem)', () => {
   const ruins = [
     'https://instagram.com/p/x', 'https://x.com.golpe.com/a/status/1', 'https://golpex.com/a/status/1',
     'https://golpe.com/x.com/a/status/1', 'https://m.tiktok.com/v/1', 'https://tiktok.com.br/@a/video/1',
   ]
   for (const l of ruins) {
-    assert.throws(() => validarLink(l), (e) => e.codigo === 'link-site' && /YouTube também não/.test(e.message), l)
+    assert.throws(() => validarLink(l), (e) => e.codigo === 'link-site' && /TikTok e do YouTube/.test(e.message), l)
   }
   for (const l of ['https://x.com@golpe.com/a', 'https://usuario:senha@x.com/a/status/1', 'https://x.com:8443/a/status/1',
     'javascript:alert(1)', 'file:///etc/passwd', 'ftp://x.com/a', '', 'https://', `https://x.com/${'a'.repeat(3000)}`]) {
@@ -92,6 +118,81 @@ test('impersonação só quando pedida (repetição do TikTok depois de 403)', (
   const a = argsYtDlp({ ...base, impersonar: true })
   assert.equal(valor(a, '--impersonate'), 'chrome')
   assert.ok(a.indexOf('--impersonate') < a.indexOf('--'))
+})
+
+test('YouTube: QuickJS só nele, sem o limite de 100 MB e com limite de duração', () => {
+  const qjs = path.join('C:', 'bin', 'qjs.exe')
+  const a = argsYtDlp({ ...base, url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', site: 'youtube', qjs })
+  assert.equal(valor(a, '--js-runtimes'), `quickjs:${qjs}`)
+  assert.ok(a.indexOf('--no-js-runtimes') < a.indexOf('--js-runtimes'))
+  assert.ok(a.includes('--no-remote-components'))
+  assert.equal(valor(a, '--use-extractors'), 'youtube')
+  assert.ok(!a.includes('--max-filesize'))
+  assert.equal(valor(a, '--match-filters'), '!is_live & duration<=?3600')
+  assert.ok(!a.some((o) => /cookies|username|password/.test(o)))
+  for (const site of ['x', 'tiktok']) {
+    const b = argsYtDlp({ ...base, site, qjs })
+    assert.ok(b.includes('--no-js-runtimes') && !b.includes('--js-runtimes'), site)
+    assert.equal(valor(b, '--max-filesize'), '100M')
+    assert.equal(valor(b, '--match-filters'), '!is_live')
+  }
+})
+
+const confere = (casos, site) => {
+  for (const [stderr, codigo] of Object.entries(casos)) {
+    const e = traduzirErroYtDlp(`WARNING: algo\n${stderr}\n`, site)
+    assert.equal(e.codigo, codigo, stderr)
+    assert.ok(!/^!|[–—]/.test(e.message), e.message)
+  }
+}
+
+test('erros do YouTube viram o motivo certo', () => {
+  confere({
+    "ERROR: [youtube] x: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication.": 'robo',
+    'ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser': 'idade',
+    "ERROR: [youtube] x: Private video. Sign in if you've been granted access to this video": 'privado',
+    'ERROR: [youtube] x: Video unavailable. This video is private': 'privado',
+    'ERROR: [youtube] x: This video is unavailable': 'nao-encontrado',
+    'ERROR: [youtube] x: Video unavailable. This video has been removed by the uploader': 'nao-encontrado',
+    'ERROR: [youtube] x: Video unavailable. The uploader has not made this video available in your country': 'regiao',
+    'ERROR: [youtube] x: Video unavailable. This video is not available in your country': 'regiao',
+    "ERROR: [youtube] x: Video unavailable. This content isn't available, try again later. The current session has been rate-limited": 'limite',
+    'ERROR: [youtube] x: Unable to download webpage: HTTP Error 429: Too Many Requests': 'limite',
+    "ERROR: [youtube] x: Join this channel to get access to members-only content like this video": 'membros',
+    'ERROR: [youtube] x: This live event will begin in 3 hours.': 'ao-vivo',
+    'ERROR: [youtube] x: Premieres in 20 minutes': 'ao-vivo',
+    'ERROR: [youtube] x: Please sign in. Use --cookies-from-browser': 'privado',
+    'ERROR: [youtube] x: This video is DRM protected': 'protegido',
+    'ERROR: [youtube] x: Requested format is not available. Use --list-formats for a list of available formats': 'sem-formato',
+    'ERROR: Unsupported URL: https://www.youtube.com/x': 'link-invalido',
+    'ERROR: [youtube] x: Unable to download API page: <urlopen error [Errno 11001] getaddrinfo failed>': 'rede',
+  }, 'youtube')
+  assert.match(traduzirErroYtDlp("ERROR: [youtube] x: Sign in to confirm you're not a bot.", 'youtube').message, /robô/)
+})
+
+test('YouTube: sem o motor de JavaScript o motivo não é "post sem vídeo"', () => {
+  const stderr = 'WARNING: [youtube] No supported JavaScript runtime could be found. Only deno is enabled by default\n' +
+    'ERROR: [youtube] x: Requested format is not available. Use --list-formats for a list of available formats'
+  assert.equal(traduzirErroYtDlp(stderr, 'youtube').codigo, 'componente-runtime')
+  // com o aviso, mas outro erro: vale o erro
+  assert.equal(traduzirErroYtDlp('WARNING: n challenge solving failed\nERROR: [youtube] x: Private video', 'youtube').codigo, 'privado')
+})
+
+test('erros do X e do TikTok: motivos específicos', () => {
+  confere({
+    'ERROR: [twitter] 1: Rate-limit exceeded': 'limite',
+    'ERROR: [twitter] 1: Unable to download JSON metadata: HTTP Error 429: Too Many Requests': 'limite',
+    'ERROR: [twitter] 1: You are not authorized to view this protected tweet': 'privado',
+    'ERROR: [twitter] 1: Twitter API says: Suspended account': 'suspensa',
+    'ERROR: [twitter] 1: Could not retrieve guest token': 'site-mudou',
+    'ERROR: [TikTok] 7: Unable to extract universal data for rehydration': 'site-mudou',
+    'ERROR: [twitter:broadcast] 1: This broadcast is no longer available': 'transmissao',
+    'ERROR: [TikTok] 7: This livestream has ended': 'ao-vivo',
+    'ERROR: [TikTok] 7: No video formats found!': 'sem-video',
+    'ERROR: [TikTok] 7: Video not available, status code 10204': 'nao-encontrado',
+    'ERROR: [TikTok] 7: This post may not be comfortable for some audiences. Log in for access': 'privado',
+    'ERROR: [twitter] 1: Video #2 is unavailable': 'sem-video',
+  }, 'x')
 })
 
 test('erros do yt-dlp viram mensagens claras', () => {
@@ -280,4 +381,36 @@ test('componente: chamadas ao mesmo tempo baixam uma vez só', async () => {
 test('componente: versão com formato estranho no redirecionamento é recusada', async () => {
   const buscar = async () => new Response(null, { status: 302, headers: { location: `${REPO}/releases/tag/..%2F..%2Fgolpe` } })
   await assert.rejects(componente({ buscar }).garantir(), { codigo: 'componente-rede' })
+})
+
+// ---------- componente (QuickJS, só pro YouTube) ----------
+const alvoFalso = (binario) => ({ origem: 'qjs-windows-x86_64.exe', arquivo: 'qjs.exe', sha256: sha(binario) })
+
+test('QuickJS: somas fixas no código, só Windows x64 e Linux x64', () => {
+  assert.deepEqual(Object.keys(QUICKJS), ['win32:x64', 'linux:x64'])
+  for (const a of Object.values(QUICKJS)) assert.match(a.sha256, /^[0-9a-f]{64}$/)
+  assert.equal(componente({}).quickjs.alvo, QUICKJS['win32:x64'])
+})
+
+test('QuickJS: baixa a versão fixa, confere, e na segunda vez não baixa de novo', async () => {
+  const binario = Buffer.from('qjs falso')
+  const chamadas = []
+  const buscar = async (url) => { chamadas.push(url); return new Response(binario) }
+  const c = new ComponenteQuickJs({ pasta, buscar, plataforma: 'win32', alvo: alvoFalso(binario) })
+  const [a, b] = await Promise.all([c.garantir(), c.garantir()])
+  assert.equal(a, path.join(pasta, 'qjs.exe'))
+  assert.equal(b, a)
+  await c.garantir()
+  assert.deepEqual(chamadas, [`${REPO_QJS}/releases/download/${VERSAO_QJS}/qjs-windows-x86_64.exe`])
+  assert.deepEqual(sobras(), [])
+})
+
+test('QuickJS: soma errada, sem internet ou sistema sem binário: erro claro e nada instalado', async () => {
+  const alvo = alvoFalso(Buffer.from('o certo'))
+  const novo = (opcoes) => new ComponenteQuickJs({ pasta, plataforma: 'win32', alvo, ...opcoes })
+  await assert.rejects(novo({ buscar: async () => new Response('outra coisa') }).garantir(), { codigo: 'componente-sha' })
+  await assert.rejects(novo({ buscar: async () => { throw new TypeError('fetch failed') } }).garantir(), { codigo: 'componente-rede' })
+  await assert.rejects(new ComponenteQuickJs({ pasta, plataforma: 'darwin', arquitetura: 'arm64' }).garantir(), { codigo: 'componente-sistema' })
+  assert.equal(fs.existsSync(path.join(pasta, 'qjs.exe')), false)
+  assert.deepEqual(sobras(), [])
 })

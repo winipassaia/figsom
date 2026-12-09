@@ -1,7 +1,7 @@
 // comandos.js — entende o que foi digitado na conversa "Você" (função pura, sem WhatsApp).
 //
 //   !criar [ajustar] [2-6]            respondendo uma imagem, GIF ou vídeo: figurinha (com som se o vídeo tiver som)
-//   !criar <link> [ajustar] [2-6]     baixa do X/TikTok e cria
+//   !criar <link> [ajustar] [2-6]     baixa do X/TikTok/YouTube e cria
 //   !criar <nome> [ajustar] [2-6]     usa um meme da pasta (imagem, GIF ou vídeo, com ou sem som)
 //   !criar <nome>                     respondendo uma figurinha: ela ganha o som do meme
 //   !criar <nome>                     respondendo uma mensagem de voz ou áudio: vídeo do meme com aquele áudio
@@ -92,7 +92,7 @@ export function textoAjuda({ links = false, dicaLinks = '' } = {}) {
     '',
     '*!criar*: faz a figurinha. Vídeo com som vira figurinha com som; imagem, GIF e vídeo sem som viram figurinha comum. A mídia pode vir de:',
     '• uma imagem, GIF ou vídeo que você responde com !criar',
-    '• um link do X ou do TikTok: !criar <link> (cole o link no lugar de <link>)',
+    '• um link do X, do TikTok ou do YouTube: !criar <link> (cole o link no lugar de <link>)',
     '• um meme da pasta: !criar nome',
     '• uma figurinha que você responde com !criar nome: ela ganha o som do meme',
     '• uma mensagem de voz ou áudio que você responde com !criar nome: vira o vídeo do meme com aquele áudio',
@@ -103,6 +103,6 @@ export function textoAjuda({ links = false, dicaLinks = '' } = {}) {
     '*!ajuda*: esta lista',
     '',
     'Opções do !criar e do !fig: *ajustar* (inteiro, sem cortar) e um trecho em segundos, como *2-6*. Ex.: !criar 2-6 ajustar',
-    links ? 'Links aceitos: X (Twitter) e TikTok.' : `Baixar de links está desligado. ${dicaLinks}`.trim(),
+    links ? 'Links aceitos: X (Twitter), TikTok e YouTube.' : `Baixar de links está desligado. ${dicaLinks}`.trim(),
   ].join('\n')
 }

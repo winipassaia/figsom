@@ -86,6 +86,6 @@ Depois siga do [passo 3](#3-baixe-o-figsom) em diante. Confira sempre se `node -
 | `bash: ./iniciar.sh: Permissão negada` | `chmod +x iniciar.sh` |
 | `EACCES` no `npm install` | Não use `sudo npm install`. Confira se a pasta é do seu usuário: `sudo chown -R $USER .` |
 
-Pra baixar do X e do TikTok (`!criar <link>`, `!salvar`), ponha `baixarLinks: true` no topo do `index.js`: veja [Configuração](TERMINAL.md#configuração).
+Pra baixar do X, do TikTok e do YouTube (`!criar <link>`, `!salvar`), ponha `baixarLinks: true` no topo do `index.js`: veja [Configuração](TERMINAL.md#configuração).
 
 Os outros problemas (QR, `!criar` não responde, figurinha sem som, links) estão na [tabela do tutorial](TUTORIAL.md#problemas-comuns).

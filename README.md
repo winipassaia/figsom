@@ -18,7 +18,7 @@
   <img src="docs/img/conectado.png" width="760" alt="Janela do figsom conectado, com o guia de uso e o quadro de atividade">
 </p>
 
-Mande um vídeo na conversa com você mesmo, responda com `!criar`, e a figurinha volta com o áudio do próprio vídeo. Depois é só salvar e usar pelo teclado de figurinhas. Também dá pra fazer figurinha comum (sem som) de imagem, GIF ou vídeo sem som, criar direto de um link do **X** ou do **TikTok**, e mandar os memes da sua pasta pelo computador.
+Mande um vídeo na conversa com você mesmo, responda com `!criar`, e a figurinha volta com o áudio do próprio vídeo. Depois é só salvar e usar pelo teclado de figurinhas. Também dá pra fazer figurinha comum (sem som) de imagem, GIF ou vídeo sem som, criar direto de um link do **X**, do **TikTok** ou do **YouTube**, e mandar os memes da sua pasta pelo computador.
 
 > [!WARNING]
 > **Projeto não oficial, use por sua conta e risco.**
@@ -85,7 +85,7 @@ E pega a mídia de onde fizer sentido:
 | Comando | De onde vem |
 |---|---|
 | `!criar` respondendo uma imagem, GIF ou vídeo | da mídia respondida |
-| `!criar` respondendo uma mensagem com link | do post do X ou do TikTok desse link ([precisa ligar](#baixar-do-x-e-do-tiktok)) |
+| `!criar` respondendo uma mensagem com link | do vídeo desse link, do X, do TikTok ou do YouTube ([precisa ligar](#baixar-de-links-x-tiktok-e-youtube)) |
 | `!criar <link>` | do link colado no próprio comando (mesma coisa) |
 | `!criar nome` | de um meme da pasta de memes (imagem, GIF ou vídeo, com ou sem som) |
 | `!criar nome` respondendo uma **figurinha** | a figurinha recebida ganha o **som** do meme `nome` |
@@ -137,23 +137,24 @@ Limites do que você responde: vídeo de até 100 MB, áudio até 16 MB, imagem 
   <img src="docs/img/memes.png" width="760" alt="Aba Memes: baixar vídeo por link e a biblioteca de memes com miniaturas">
 </p>
 
-- **Baixar vídeo:** cole o link de um post do X ou do TikTok, dê um nome (opcional) e o vídeo vai pra pasta de memes. É o mesmo que o `!salvar`.
+- **Baixar vídeo:** cole o link de um vídeo do X, do TikTok ou do YouTube, dê um nome (opcional) e o vídeo vai pra pasta de memes. É o mesmo que o `!salvar`.
 - **Biblioteca:** os memes da pasta, com miniatura. **Criar e enviar** faz a figurinha e manda pra sua conversa "Você", usando as opções de cima (**Ajustar** e **Trecho**). Precisa estar conectado.
 
-## Baixar do X e do TikTok
+## Baixar de links (X, TikTok e YouTube)
 
-O `!criar <link>`, o `!salvar` e o *Baixar vídeo* usam o **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** pra baixar o vídeo. Ele **não vem no instalador**: fica desligado até você ligar a chave **"Baixar de links (X e TikTok)"** na aba **Memes**.
+O `!criar <link>`, o `!salvar` e o *Baixar vídeo* usam o **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** pra baixar o vídeo. Ele **não vem no instalador**: fica desligado até você ligar a chave **"Baixar de links"** na aba **Memes**.
 
 - Ao ligar, o figsom baixa o yt-dlp (uns 25 MB) da [página oficial de releases](https://github.com/yt-dlp/yt-dlp/releases), confere o arquivo contra o `SHA2-256SUMS` da mesma release e guarda na pasta de dados do app. O andamento aparece na Atividade.
 - Ele procura versão nova no máximo uma vez por semana, na hora de usar.
-- No modo terminal, ponha `baixarLinks: true` no `index.js`. O yt-dlp fica na pasta `bin/` do projeto.
+- O YouTube exige também um motor de JavaScript. No primeiro link do YouTube o figsom baixa o [QuickJS-NG](https://github.com/quickjs-ng/quickjs) (uns 2 MB), numa versão fixa, e confere contra o SHA-256 escrito no código dele. Só no Windows x64 e no Linux x64.
+- No modo terminal, ponha `baixarLinks: true` no `index.js`. O yt-dlp e o QuickJS ficam na pasta `bin/` do projeto.
 
-**Links aceitos:** posts públicos com vídeo do **X** (`x.com`, `twitter.com`) e do **TikTok** (`tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`). **YouTube não é suportado**, nem outros sites.
+**Links aceitos:** posts públicos com vídeo do **X** (`x.com`, `twitter.com`), do **TikTok** (`tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`) e vídeos do **YouTube** (`youtube.com/watch`, `youtu.be`, Shorts, YouTube Music, lives já encerradas). Playlist e canal não valem: é um vídeo por vez. Outros sites não são aceitos.
 
-**Limites:** até 720p e 100 MB. O `!criar <link>` baixa só os segundos que vão virar figurinha (os 10 primeiros, ou o trecho que você pedir). O `!salvar` guarda até 60 s. Posts privados, com restrição de idade ou que pedem login não funcionam: o figsom não entra na sua conta do X nem do TikTok. Todo "GIF" do X é um vídeo **sem som**: o `!criar <link>` faz dele uma figurinha comum animada. Pra ter som, guarde com `!salvar` e ponha na pasta um áudio com o mesmo nome.
+**Limites:** até 720p. No X e no TikTok, até 100 MB; no YouTube, vídeos de até 1 hora. O `!criar <link>` baixa só os segundos que vão virar figurinha (os 10 primeiros, ou o trecho que você pedir). O `!salvar` guarda até 60 s. Vídeos privados, com restrição de idade, só para membros ou que pedem login não funcionam: o figsom não entra nas suas contas nem usa cookies. Quando o download falha, a resposta diz o motivo. Todo "GIF" do X é um vídeo **sem som**: o `!criar <link>` faz dele uma figurinha comum animada. Pra ter som, guarde com `!salvar` e ponha na pasta um áudio com o mesmo nome.
 
 > [!CAUTION]
-> **Baixar vídeos pode violar os termos de uso do X e do TikTok e os direitos autorais de quem fez o vídeo.** Use só pra uso pessoal, com conteúdo que você pode usar. O figsom não hospeda nem distribui nenhum vídeo: ele só baixa, no seu computador, o que você pedir.
+> **Os termos de uso do YouTube proíbem baixar vídeos, e baixar do X ou do TikTok também pode violar os termos deles e os direitos autorais de quem fez o vídeo.** Use só pra uso pessoal, com conteúdo que você pode usar. O figsom não hospeda nem distribui nenhum vídeo: ele só baixa, no seu computador, o que você pedir.
 
 ## Dicas de segurança
 
@@ -177,7 +178,7 @@ npm test         # comandos, baixador (sem internet), formato da figurinha e con
 
 O modo terminal precisa do ffmpeg no PATH. Guias: [Windows](docs/TERMINAL.md) e [Linux](docs/LINUX.md).
 
-O app usa o ffmpeg de `vendor/ffmpeg/` (ou o da variável `FIGSOM_FFMPEG`, ou o do PATH). Pra empacotar localmente (`npm run dist:win` / `dist:linux`), ponha lá um ffmpeg com `libwebp` e `libopus`: o mesmo build LGPL que o workflow baixa (veja o topo do `release.yml`). Os testes usam o ffmpeg do PATH ou o da variável `FIGSOM_FFMPEG`. Os testes do baixador usam um GitHub falso e não acessam a internet; o download de verdade do X e do TikTok fica fora do CI.
+O app usa o ffmpeg de `vendor/ffmpeg/` (ou o da variável `FIGSOM_FFMPEG`, ou o do PATH). Pra empacotar localmente (`npm run dist:win` / `dist:linux`), ponha lá um ffmpeg com `libwebp` e `libopus`: o mesmo build LGPL que o workflow baixa (veja o topo do `release.yml`). Os testes usam o ffmpeg do PATH ou o da variável `FIGSOM_FFMPEG`. Os testes do baixador usam um GitHub falso e não acessam a internet; o download de verdade do X, do TikTok e do YouTube fica fora do CI.
 
 O registro de conexão fica sempre ligado: `figsom-conexao.log` na pasta de dados do app (`%APPDATA%\figsom`, `~/.config/figsom`) ou, no modo terminal, ao lado da pasta `auth`. Uma linha por evento (conectando, conectado, queda com código e motivo, versão do WhatsApp Web e de onde ela veio), sem mensagens, número ou nome da conta, girando em 200 KB. A política de reconexão por código e a escolha da versão ficam em `src/conexao.js`.
 
@@ -229,6 +230,7 @@ Prefira esse caminho a criar a release pelo site: assim ela só aparece quando o
 - [x] `!criar 2-6`: usar só um trecho do vídeo
 - [x] App com janela pra Windows e Linux
 - [x] Baixar do X e do TikTok (`!criar <link>`, `!salvar`), com o yt-dlp baixado só quando você liga
+- [x] Baixar do YouTube, com o QuickJS-NG baixado só no primeiro link
 - [x] Aba Memes: baixar por link e biblioteca com **Criar e enviar**
 - [x] `!memes` e `!ajuda`
 - [ ] Áudio por link (ex.: MyInstants)
@@ -240,6 +242,7 @@ Prefira esse caminho a criar a release pelo site: assim ela só aparece quando o
 - [Baileys](https://github.com/WhiskeySockets/Baileys), cliente WhatsApp Web
 - [FFmpeg](https://ffmpeg.org): os instaladores incluem um build LGPL de [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) ([Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE)): não vem no instalador, é baixado da release oficial só se você ligar "Baixar de links". O executável oficial junta componentes de outras licenças, como explica o README do yt-dlp.
+- [QuickJS-NG](https://github.com/quickjs-ng/quickjs) ([MIT](https://github.com/quickjs-ng/quickjs/blob/master/LICENSE)): também não vem no instalador, só é baixado no primeiro link do YouTube.
 - [Electron](https://www.electronjs.org)
 - Fonte [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (OFL)
 

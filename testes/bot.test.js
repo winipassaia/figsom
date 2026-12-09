@@ -303,21 +303,21 @@ test('!criar <link> com a chave desligada responde explicando como ligar', async
   await b.tratarComando(sock, msgTexto('!criar https://x.com/a/status/1'))
   await b.tratarComando(sock, msgTexto('!salvar https://www.tiktok.com/@a/video/1 gato'))
   const [r1, r2] = respostas(sock)
-  assert.match(r1, /^⚠️ Baixar de links \(X e TikTok\) está desligado\. Ligue a chave tal\./)
+  assert.match(r1, /^⚠️ Baixar de links está desligado\. Ligue a chave tal\./)
   assert.match(r2, /desligado/)
   assert.deepEqual(ordem(sock), ['R⏳', 'T', 'R❌', 'R⏳', 'T', 'R❌'])
   assert.equal(b.componente.garantir.mock.callCount(), 0)
 })
 
-test('link do YouTube (ou de outro site) é recusado com mensagem clara, sem baixar nada', async () => {
+test('playlist do YouTube (ou outro site) é recusada com mensagem clara, sem baixar nada', async () => {
   bot.baixarLinks = true
   bot.componente.garantir = mock.fn()
   const sock = sockConectado()
-  await bot.tratarComando(sock, msgTexto('!criar https://youtu.be/abc'))
+  await bot.tratarComando(sock, msgTexto('!criar https://www.youtube.com/playlist?list=PL123'))
   await bot.tratarComando(sock, msgTexto('!salvar https://instagram.com/p/abc nome'))
   const [r1, r2] = respostas(sock)
-  assert.match(r1, /YouTube não é suportado/)
-  assert.match(r2, /Só dá pra baixar do X \(Twitter\) e do TikTok/)
+  assert.match(r1, /é de uma playlist/)
+  assert.match(r2, /Só dá pra baixar do X \(Twitter\), do TikTok e do YouTube/)
   assert.equal(bot.componente.garantir.mock.callCount(), 0)
 })
 

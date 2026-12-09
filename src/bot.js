@@ -592,7 +592,7 @@ export class FigsomBot extends EventEmitter {
     }
   }
 
-  // ---------- baixar de links (X e TikTok) ----------
+  // ---------- baixar de links (X, TikTok e YouTube) ----------
   mudarBaixador(situacao) {
     this.baixador = this.baixarLinks ? situacao : { estado: 'desligado', versao: situacao.versao }
     this.emit('baixador', this.baixador)
@@ -623,14 +623,15 @@ export class FigsomBot extends EventEmitter {
 
   // Baixa só o trecho necessário pra dentro de dir. Devolve { arquivo, info }
   async baixarDoLink(link, { inicio, fim } = {}, dir, maxSeg) {
-    const { url, site } = validarLink(link) // antes da chave: YouTube é recusado mesmo com ela desligada
-    if (!this.baixarLinks) throw new ErroFigsom('baixador-desligado', `Baixar de links (X e TikTok) está desligado. ${this.dicaBaixador}`)
+    const { url, site } = validarLink(link) // antes da chave: link que não vale é recusado mesmo com ela desligada
+    if (!this.baixarLinks) throw new ErroFigsom('baixador-desligado', `Baixar de links está desligado. ${this.dicaBaixador}`)
     const ffmpeg = acharNoPath(this.ffmpeg)
     if (!ffmpeg) throw new ErroFigsom('ffmpeg-ausente', 'ffmpeg não encontrado.')
     const { exe, impersonar } = await this.componente.garantir()
+    const qjs = site === 'youtube' ? await this.componente.quickjs.garantir() : undefined
     this.log(`⬇️  Baixando do ${NOME_SITE[site]}...`)
     return baixarComYtDlp({
-      exe, ffmpeg, url, site, inicio, fim, maxSeg, impersonar,
+      exe, qjs, ffmpeg, url, site, inicio, fim, maxSeg, impersonar,
       pasta: path.join(dir, 'baixado'),
       timeout: maxSeg > LIMITE_SEG ? 240_000 : 150_000,
     })
@@ -970,9 +971,9 @@ export class FigsomBot extends EventEmitter {
       } else if (audioCitado) {
         throw new ErroFigsom('uso', 'Pra usar esse áudio, responda ele com "!criar nome" (o nome de um meme da pasta, com a imagem ou o vídeo; "!memes" mostra a lista).')
       } else if (citadaIlegivel) {
-        throw new ErroFigsom('uso', 'Não consigo usar o que você respondeu. Responda uma imagem, GIF ou vídeo (ou uma mensagem com link do X/TikTok).')
+        throw new ErroFigsom('uso', 'Não consigo usar o que você respondeu. Responda uma imagem, GIF ou vídeo (ou uma mensagem com link do X, TikTok ou YouTube).')
       } else {
-        throw new ErroFigsom('uso', 'Responda uma imagem, GIF ou vídeo (ou uma mensagem com link do X/TikTok) com "!criar", ou use "!criar <link>" ou "!criar nome".')
+        throw new ErroFigsom('uso', 'Responda uma imagem, GIF ou vídeo (ou uma mensagem com link do X, TikTok ou YouTube) com "!criar", ou use "!criar <link>" ou "!criar nome".')
       }
       await this.enviarParaMim(sock, jid, webp, ogg || undefined)
       return true

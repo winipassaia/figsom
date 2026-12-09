@@ -79,7 +79,7 @@ Mais detalhes no [README](../README.md#como-achar-a-conversa-você).
 
 ### 2. Mande um vídeo e responda com `!criar`
 
-> Também vale responder uma mensagem com link do X ou do TikTok: veja a [Parte 4](#parte-4-baixar-do-x-e-do-tiktok).
+> Também vale responder uma mensagem com link do X, do TikTok ou do YouTube: veja a [Parte 4](#parte-4-baixar-de-links-x-tiktok-e-youtube).
 
 1. Envie um vídeo curto nessa conversa. O figsom usa no máximo **10 segundos**. Pra vídeos com muito movimento, 3 a 5 segundos funcionam melhor (a figurinha com som precisa ficar com até ~1 MB pra animar).
 2. **Segure o dedo no vídeo** e toque em **Responder**.
@@ -162,26 +162,26 @@ Tem dois botões no canto de baixo, e eles fazem coisas bem diferentes:
 
 ---
 
-## Parte 4: Baixar do X e do TikTok
+## Parte 4: Baixar de links (X, TikTok e YouTube)
 
 ![Aba Memes, com o download por link e a biblioteca](img/memes.png)
 
-O figsom também cria figurinhas a partir de **posts públicos com vídeo do X (Twitter) e do TikTok**. YouTube não é suportado.
+O figsom também cria figurinhas a partir de **posts públicos com vídeo do X (Twitter) e do TikTok** e de **vídeos do YouTube** (inclusive Shorts e YouTube Music). Playlist e canal não valem: é um vídeo por vez, de até 1 hora no YouTube.
 
 > [!CAUTION]
-> **Baixar vídeos pode violar os termos de uso do X e do TikTok e os direitos autorais de quem fez o vídeo.** Use só pra uso pessoal, com conteúdo que você pode usar.
+> **Os termos de uso do YouTube proíbem baixar vídeos, e baixar do X ou do TikTok também pode violar os termos deles e os direitos autorais de quem fez o vídeo.** Use só pra uso pessoal, com conteúdo que você pode usar.
 
 ### Ligar
 
 1. No figsom, abra a aba **Memes**.
-2. Ligue a chave **Baixar de links (X e TikTok)**.
-3. O figsom baixa o componente de download, o **yt-dlp** (uns 25 MB), da página oficial dele e confere se o arquivo é o original. O andamento aparece na Atividade. Isso só acontece uma vez; depois ele procura versão nova no máximo uma vez por semana.
+2. Ligue a chave **Baixar de links**.
+3. O figsom baixa o componente de download, o **yt-dlp** (uns 25 MB), da página oficial dele e confere se o arquivo é o original. O andamento aparece na Atividade. Isso só acontece uma vez; depois ele procura versão nova no máximo uma vez por semana. No primeiro link do YouTube ele baixa mais um componente pequeno, o **QuickJS** (uns 2 MB), que o YouTube exige.
 
 A chave vem desligada: sem ela, nada é baixado e os comandos com link respondem explicando como ligar.
 
 ### Usar pelo celular
 
-Copie o link do post (no app do X ou do TikTok: **Compartilhar → Copiar link**). Aí, na conversa "Você", tem dois jeitos que dão no mesmo:
+Copie o link do vídeo (no app do X, do TikTok ou do YouTube: **Compartilhar → Copiar link**). Aí, na conversa "Você", tem dois jeitos que dão no mesmo:
 
 - **Cole o link, segure em cima dele → Responder → `!criar`**, igual faz com vídeo.
 - Ou mande tudo de uma vez: `!criar` seguido do link.
@@ -219,9 +219,15 @@ O `!salvar` nunca apaga nada: se já existir um `gato`, ele salva como `gato-2` 
 | "tem só áudio" / "Não achei som pra..." | O meme não tem imagem, ou você respondeu uma figurinha com um meme sem som. Ponha na pasta uma imagem, GIF ou vídeo com o mesmo nome (ou um vídeo com som, ou um áudio). |
 | "Não sobrou nada no trecho" | O trecho do `!criar 2-6` passa do fim do vídeo. Use segundos que existam no vídeo. |
 | "Não consegui baixar o vídeo" | O vídeo é antigo e saiu do servidor do WhatsApp. Mande ele de novo e responda com `!criar`. |
-| "Baixar de links (X e TikTok) está desligado" | Abra a aba **Memes** no figsom e ligue a chave. |
-| "YouTube não é suportado" / "Só dá pra baixar do X e do TikTok" | O figsom só baixa de posts do X e do TikTok. |
-| "Esse post é privado…" | O post é privado, tem restrição de idade ou pede login. O figsom não entra na sua conta do X nem do TikTok, então só baixa posts públicos. |
+| "Baixar de links está desligado" | Abra a aba **Memes** no figsom e ligue a chave. |
+| "Só dá pra baixar do X (Twitter), do TikTok e do YouTube" | O link é de outro site. |
+| "Esse link é de uma playlist" / "é de um canal" | Abra o vídeo que você quer e copie o link dele. |
+| "O YouTube achou que o pedido veio de um robô" | Desligue a VPN se estiver usando, ou espere um pouco e tente de novo. |
+| "O YouTube limitou os pedidos" | Espere (até cerca de 1 hora) e tente de novo. |
+| "restrição de idade" / "só pra membros" / "bloqueado no seu país" | Esse vídeo não dá pra baixar sem login. Escolha outro. |
+| "Esse vídeo é longo demais" | No YouTube o limite é de 1 hora. |
+| "Não consegui resolver o desafio do YouTube" | Tente de novo. Se repetir, o YouTube pode ter mudado e a correção costuma chegar numa atualização do yt-dlp. |
+| "Esse post é privado…" | O post é privado, tem restrição de idade ou pede login. O figsom não entra nas suas contas, então só baixa o que é público. |
 | "Não achei esse post" / "Esse link não leva a um post com vídeo" | O post foi apagado, o link está incompleto ou é de um perfil. Copie de novo pelo **Compartilhar → Copiar link** do post. |
 | "Esse post não tem vídeo" | O post só tem foto ou texto. |
 | "O site bloqueou o download agora" | Acontece às vezes. Espere alguns minutos e tente de novo. |
@@ -240,7 +246,7 @@ O `!salvar` nunca apaga nada: se já existir um `gato`, ele salva como `gato-2` 
 |---|---|---|
 | Sessão do WhatsApp | `%APPDATA%\figsom\auth` | `~/.config/figsom/auth` |
 | Pasta de memes | `Documentos\figsom\memes` | `~/Documentos/figsom/memes` (ou `~/Documents`) |
-| yt-dlp (só se ligar "Baixar de links") | `%APPDATA%\figsom\bin` | `~/.config/figsom/bin` |
+| yt-dlp e QuickJS (só se ligar "Baixar de links") | `%APPDATA%\figsom\bin` | `~/.config/figsom/bin` |
 | Miniaturas da aba Memes | `%APPDATA%\figsom\miniaturas` | `~/.config/figsom/miniaturas` |
 | Registro de conexão (quando conectou, caiu e por quê) | `%APPDATA%\figsom\figsom-conexao.log` | `~/.config/figsom/figsom-conexao.log` |
 
