@@ -55,14 +55,14 @@
           <h2>Como usar</h2>
           <ol class="passos">
             <li><strong>Abra a conversa com você mesmo</strong><span>Nova conversa → seu próprio contato (Você).</span></li>
-            <li><strong>Mande um vídeo ou um link</strong><span>Vídeo de até 10 segundos, ou o link de um post do X ou do TikTok.</span></li>
+            <li><strong>Mande um vídeo ou um link</strong><span>Vídeo de até 10 segundos, ou o link de um post do X, do TikTok ou do YouTube.</span></li>
             <li><strong>Responda com <code>!criar</code></strong><span>Segure o vídeo (ou o link) → Responder → envie <code>!criar</code>. O figsom reage ⏳ e depois ✅.</span></li>
             <li><strong>Salve e use</strong><span>Toque na figurinha → Adicionar às figurinhas. Envie pelo teclado: encaminhar perde o som.</span></li>
           </ol>
 
           <h3>O <code>!criar</code> pega o vídeo de</h3>
           <dl class="variacoes">
-            <dt>respondendo</dt><dd>um vídeo, ou uma mensagem com link do X/TikTok</dd>
+            <dt>respondendo</dt><dd>um vídeo, ou uma mensagem com link do X, do TikTok ou do YouTube</dd>
             <dt><code>!criar &lt;link&gt;</code></dt><dd>um link colado direto no comando</dd>
             <dt><code>!criar nome</code></dt><dd>um meme da pasta</dd>
           </dl>
@@ -105,14 +105,14 @@
           <label class="chave">
             <input type="checkbox" id="chk-links">
             <span class="chave-trilho"></span>
-            <span>Baixar de links (X e TikTok)</span>
+            <span>Baixar de links (X, TikTok e YouTube)</span>
           </label>
           <p id="baixador-desligado" class="nota">Ao ligar, o figsom baixa o yt&#8209;dlp (uns 25&nbsp;MB) da página oficial dele. Só uma vez.</p>
           <div id="baixador-ligado" class="baixador-ligado" hidden>
             <p id="selo-baixador" class="selo" data-estado="pronto" aria-live="polite"><span class="selo-ponto"></span><span id="baixador-status"></span></p>
             <form id="form-baixar" class="form-baixar">
               <label class="so-leitor" for="in-link">Link do post</label>
-              <input id="in-link" class="campo" type="text" inputmode="url" placeholder="Link do post no X ou no TikTok" autocomplete="off" spellcheck="false" maxlength="2048">
+              <input id="in-link" class="campo" type="text" inputmode="url" placeholder="Link do post no X, no TikTok ou no YouTube" autocomplete="off" spellcheck="false" maxlength="2048">
               <label class="so-leitor" for="in-nome">Nome (opcional)</label>
               <div class="form-linha">
                 <input id="in-nome" class="campo" type="text" placeholder="Nome (opcional)" autocomplete="off" spellcheck="false" maxlength="80">

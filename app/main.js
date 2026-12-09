@@ -103,7 +103,7 @@ function criarBot() {
       ? 'O ffmpeg que vem com o figsom sumiu (às vezes o antivírus remove). Reinstale o figsom.'
       : 'Rode o app com o ffmpeg em vendor/ffmpeg ou no PATH.',
     baixarLinks: config.baixarLinks,
-    dicaBaixador: 'Pra ligar: no figsom do computador, abra a aba Memes e ligue a chave "Baixar de links (X e TikTok)".',
+    dicaBaixador: 'Pra ligar: no figsom do computador, abra a aba Memes e ligue a chave "Baixar de links (X, TikTok e YouTube)".',
     apagarPedido: config.apagarPedido,
     soConversaComigo: true,
     registroConexao: REGISTRO_CONEXAO,
@@ -327,7 +327,7 @@ let baixandoDoPC = false
 tratar('baixar-link', async (pedido) => {
   if (!ehObjeto(pedido) || typeof pedido.url !== 'string' || pedido.url.length > 2048) return recusa('Link inválido.')
   if (pedido.nome != null && (typeof pedido.nome !== 'string' || pedido.nome.length > 80)) return recusa('Nome inválido.')
-  if (!config.baixarLinks) return recusa('Ligue a chave "Baixar de links (X e TikTok)" primeiro.')
+  if (!config.baixarLinks) return recusa('Ligue a chave "Baixar de links (X, TikTok e YouTube)" primeiro.')
   if (baixandoDoPC) return recusa('Espere o download anterior terminar.')
   baixandoDoPC = true
   const b = garantirBot()
