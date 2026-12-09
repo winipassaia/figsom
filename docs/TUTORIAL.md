@@ -43,6 +43,18 @@ Guia pra quem só quer baixar e usar: não precisa instalar Node.js, ffmpeg nem 
 
 > Se o AppImage pedir FUSE, instale o `libfuse2` (no Ubuntu 24.04 o pacote se chama `libfuse2t64`).
 
+### Atualizar
+
+Quando sai versão nova, o figsom abre um aviso com as novidades. Nada é baixado sem o seu clique, e a sua conta continua conectada depois.
+
+- **Instalador do Windows e AppImage:** clique em **Atualizar agora**, espere o download e clique em **Reiniciar e atualizar**.
+- **Portátil:** baixe o arquivo novo na página da release e troque o antigo.
+- **`.deb`:** baixe o novo e rode `sudo apt install ./figsom-*-linux.deb`.
+
+Clicou em **Depois**? O botão **Versão nova** no rodapé abre o aviso de novo. Pra não ser avisado, desligue **Avisar quando sair versão nova**, no fim do quadro "Como usar".
+
+> **Está na 1.1.1 ou anterior?** Instale a 1.2.0 à mão uma vez, por cima da que você tem. Essas versões ainda não avisam.
+
 ---
 
 ## Parte 2: Conectar no WhatsApp

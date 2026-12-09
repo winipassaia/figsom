@@ -157,14 +157,32 @@ export async function comPastaTemp(fn) {
   }
 }
 
+// ffmpeg em andamento: o app encerra todos ao sair (um deles vivo trava o instalador da atualização)
+const emAndamento = new Set()
+let encerrando = false
+export function encerrarFfmpeg() {
+  encerrando = true // ninguém começa outro enquanto o app fecha
+  for (const filho of emAndamento) filho.kill('SIGKILL')
+}
+export function liberarFfmpeg() {
+  encerrando = false
+}
+
 export async function ffmpeg(args) {
+  if (encerrando) throw new ErroFigsom('ffmpeg', 'O figsom está fechando.')
   try {
-    await run(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
+    const execucao = run(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
       maxBuffer: 1 << 26,
       windowsHide: true,
       timeout: LIMITE_TEMPO_MS,
       killSignal: 'SIGKILL',
     })
+    emAndamento.add(execucao.child)
+    try {
+      await execucao
+    } finally {
+      emAndamento.delete(execucao.child)
+    }
   } catch (e) {
     if (e.code === 'ENOENT') throw new ErroFigsom('ffmpeg-ausente', 'ffmpeg não encontrado.')
     if (e.killed) throw new ErroFigsom('ffmpeg-tempo', 'A conversão demorou demais e foi cancelada.')

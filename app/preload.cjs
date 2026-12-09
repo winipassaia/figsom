@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('figsom', {
   abrirMemes: () => ipcRenderer.invoke('abrir-memes'),
   config: (mudancas) => ipcRenderer.invoke('config', mudancas),
   abrirLink: (url) => ipcRenderer.invoke('abrir-link', url),
+  atualizacaoBaixar: () => ipcRenderer.invoke('atualizacao-baixar'),
+  atualizacaoInstalar: () => ipcRenderer.invoke('atualizacao-instalar'),
   // aba Memes (o processo principal confere cada argumento)
   listarMemes: () => ipcRenderer.invoke('listar-memes'),
   miniatura: (nome) => ipcRenderer.invoke('miniatura', nome),
@@ -19,4 +21,5 @@ contextBridge.exposeInMainWorld('figsom', {
   aoLog: (cb) => ipcRenderer.on('log', (_e, d) => cb(d)),
   aoEstado: (cb) => ipcRenderer.on('estado', (_e, d) => cb(d)),
   aoMemes: (cb) => ipcRenderer.on('memes', () => cb()),
+  aoAtualizacao: (cb) => ipcRenderer.on('atualizacao', (_e, d) => cb(d)),
 })

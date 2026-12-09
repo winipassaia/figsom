@@ -1,14 +1,15 @@
 // figsom (app com janela) — processo principal do Electron
 
-import { app, BrowserWindow, ipcMain, shell, Menu, powerMonitor } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, Menu, powerMonitor, net } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import QRCode from 'qrcode'
 import { FigsomBot } from '../src/bot.js'
-import { limparCaminhos, definirFfmpeg } from '../src/enviar.js'
+import { limparCaminhos, definirFfmpeg, encerrarFfmpeg, liberarFfmpeg } from '../src/enviar.js'
 import { cancelarDownloads } from '../src/baixar.js'
 import { listarBiblioteca, miniaturaComCache, limparMiniaturas, nomeSeguro } from '../src/memes.js'
+import { criarAtualizador, modoAtualizacao, URL_API } from './atualizar.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -51,7 +52,7 @@ function abrirLinkSeguro(url) {
 }
 
 // ---------- config ----------
-const PADRAO = { aceitouAviso: false, apagarPedido: false, baixarLinks: false }
+const PADRAO = { aceitouAviso: false, apagarPedido: false, baixarLinks: false, avisarAtualizacao: true }
 function lerConfig() {
   try {
     // 1.0 → 1.1: o antigo "apagarComando" (que vinha ligado) é descartado; agora o padrão é não apagar
@@ -81,6 +82,16 @@ function addLog(entrada) {
   if (estado.logs.length > 300) estado.logs.shift()
   enviar('log', entrada)
 }
+
+// Erro solto (do Baileys, do ws...): registra na Atividade e o bot continua ligado.
+// Sem isso o Node derruba o processo. Os números longos saem porque a tela pode aparecer em vídeos.
+function erroSolto(e) {
+  console.error(e)
+  const texto = limparCaminhos(String(e?.message ?? e)).replace(/\d{8,}/g, '…').slice(0, 300)
+  addLog({ nivel: 'erro', texto: `Erro inesperado (o figsom continua ligado): ${texto}`, hora: new Date() })
+}
+process.on('uncaughtException', erroSolto)
+process.on('unhandledRejection', erroSolto)
 
 function criarBot() {
   bot = new FigsomBot({
@@ -137,7 +148,39 @@ const publico = () => ({
   config,
   memesDir: MEMES_DIR,
   versao: app.getVersion(),
+  atualizacao: atualizador.estado(),
 })
+
+// ---------- atualização ----------
+let religarSeFalhar = false
+const atualizador = criarAtualizador({
+  versaoAtual: app.getVersion(),
+  modo: modoAtualizacao({ plataforma: process.platform, empacotado: app.isPackaged, env: process.env }),
+  ativo: () => config.aceitouAviso && config.avisarAtualizacao,
+  buscar: () => net.fetch(URL_API, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20_000) }),
+  // carregado só no clique em "Atualizar agora"
+  carregarUpdater: async () => (await import('electron-updater')).default.autoUpdater,
+  mudou: (a) => enviar('atualizacao', a),
+  registrar: (texto) => addLog({ nivel: 'erro', texto: limparCaminhos(texto), hora: new Date() }),
+  antesDeInstalar: async () => {
+    religarSeFalhar = ['iniciando', 'aguardando-qr', 'conectado', 'reconectando'].includes(bot?.status)
+    addLog({ nivel: 'info', texto: 'Fechando pra instalar a atualização...', hora: new Date() })
+    await bot?.stop()
+    encerrarFilhos()
+    app.releaseSingleInstanceLock() // no AppImage a versão nova abre antes desta terminar de fechar
+  },
+  falhouInstalar: () => {
+    app.requestSingleInstanceLock()
+    liberarFfmpeg()
+    if (religarSeFalhar) iniciarBot()
+  },
+})
+
+// yt-dlp e ffmpeg não podem sobrar rodando depois que o app fecha
+function encerrarFilhos() {
+  cancelarDownloads()
+  encerrarFfmpeg()
+}
 
 async function iniciarBot() {
   garantirBot()
@@ -172,6 +215,7 @@ tratar('estado', () => ({ ...publico(), logs: estado.logs, ...(process.env.FIGSO
 tratar('aceitar-aviso', async () => {
   config = { ...config, aceitouAviso: true }
   salvarConfig(config)
+  setTimeout(() => atualizador.verificar(), 10_000)
   await iniciarBot()
   return publico()
 })
@@ -205,7 +249,19 @@ tratar('config', (mudancas) => {
     salvarConfig(config)
     garantirBot().definirBaixarLinks(config.baixarLinks) // ligar baixa o yt-dlp (progresso na Atividade)
   }
+  if (typeof mudancas?.avisarAtualizacao === 'boolean') {
+    config = { ...config, avisarAtualizacao: mudancas.avisarAtualizacao }
+    salvarConfig(config)
+    if (config.avisarAtualizacao) atualizador.verificar()
+    else atualizador.esquecer()
+  }
   return publico()
+})
+tratar('atualizacao-baixar', () => atualizador.baixar())
+tratar('atualizacao-instalar', async () => {
+  if (enviandoDoPC || baixandoDoPC) return recusa('Espere a figurinha ou o download terminar.')
+  await atualizador.instalar()
+  return { ok: true }
 })
 tratar('abrir-link', (url) => abrirLinkSeguro(String(url)))
 
@@ -340,12 +396,16 @@ app.whenReady().then(async () => {
     addLog({ nivel: 'erro', texto: 'O ffmpeg que vem com o figsom não foi encontrado. Reinstale o figsom (às vezes o antivírus remove o arquivo).', hora: new Date() })
   }
   if (config.aceitouAviso) iniciarBot()
+  // Versão nova: um pouco depois de abrir (pra não atrasar a conexão) e a cada 12 h
+  setTimeout(() => atualizador.verificar(), 10_000)
+  setInterval(() => atualizador.verificar(), 12 * 60 * 60 * 1000)
   // Ao acordar da suspensão a conexão antiga costuma estar morta sem saber: reconecta na hora
   powerMonitor.on('resume', () => { bot?.reconectarAgora('suspensao') })
 })
 
 app.on('window-all-closed', async () => {
-  cancelarDownloads()
+  encerrarFilhos()
   await bot?.stop()
   app.quit()
 })
+app.on('will-quit', encerrarFilhos)

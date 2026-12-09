@@ -109,11 +109,107 @@ function renderEstado(e) {
   // sessão ilegível: Desconectar é o caminho pra voltar (apaga a sessão e pede QR novo)
   $('#btn-desconectar').hidden = !['conectado', 'aguardando-qr', 'reconectando', 'sessao-ilegivel'].includes(e.status)
   $('#versao').textContent = e.versao ? `v${e.versao}` : ''
+  $('#chk-avisar').checked = e.config?.avisarAtualizacao !== false
+  renderAtualizacao(e.atualizacao)
   renderPalco(e)
   renderBaixador(e)
   atualizarBotoes()
   ultimoStatus = e.status
 }
+
+// ---------- versão nova ----------
+const dialogo = $('#atualizacao')
+let atualizacao = null
+let abertoPara = null // versão e estado que já abriram a janela sozinhos (o "Depois" vale até mudar)
+let novidadesDe = null
+
+const textoAtualizacao = (a) => ({
+  disponivel: {
+    atualiza: 'O figsom baixa só da página oficial do projeto no GitHub e confere o arquivo. Sua conta do WhatsApp continua conectada depois.',
+    portatil: 'Você está usando a versão portátil: ela não se atualiza sozinha. Baixe a nova pela página da release e troque o arquivo.',
+    deb: 'Pra atualizar, baixe o novo .deb e rode: sudo apt install ./figsom-*-linux.deb',
+    'so-aviso': 'Baixe a versão nova pela página da release.',
+  }[a.modo],
+  baixando: `Baixando… ${a.progresso}%`,
+  pronta: 'Pronto pra instalar. O figsom fecha, instala e abre de novo sozinho. Leva alguns segundos.',
+  erro: a.motivo,
+}[a.estado])
+
+// Os trechos já vêm separados do processo principal; aqui tudo entra como texto (nunca HTML)
+const trechos = (partes) => partes.map((p) => {
+  if (p.t === 'forte') return el('strong', {}, trechos(p.partes))
+  if (p.t === 'codigo') return el('code', {}, p.v)
+  if (p.t === 'link') return el('a', { href: p.url, onclick: (ev) => { ev.preventDefault(); api.abrirLink(p.url) } }, p.v)
+  return p.v
+})
+
+const bloco = (b) => {
+  if (b.tipo === 'titulo') return el('h3', {}, trechos(b.partes))
+  if (b.tipo === 'lista') return el('ul', {}, b.itens.map((i) => el('li', {}, trechos(i))))
+  return el('p', {}, trechos(b.partes))
+}
+
+function abrirAtualizacao() {
+  if (!dialogo.open && !$('#app').hidden) dialogo.showModal()
+}
+
+function renderAtualizacao(a) {
+  if (!a) return
+  atualizacao = a
+  const botao = $('#btn-versao-nova')
+  botao.hidden = a.estado === 'nenhuma'
+  if (a.estado === 'nenhuma') {
+    abertoPara = novidadesDe = null
+    if (dialogo.open) dialogo.close()
+    return
+  }
+  botao.textContent = a.estado === 'baixando' ? `Baixando… ${a.progresso}%` : `Versão nova: ${a.versao}`
+  $('#at-titulo').textContent = `figsom ${a.versao} chegou`
+  $('#at-sub').textContent = `Você está na ${ultimoEstado.versao}.`
+  if (novidadesDe !== a.versao) { // não remonta a cada porcentagem (perderia a rolagem)
+    novidadesDe = a.versao
+    $('#at-novidades').replaceChildren(...a.novidades.map(bloco))
+    $('#at-novidades').hidden = !a.novidades.length
+  }
+  $('#at-ver').textContent = a.estado === 'erro' ? 'Abrir a página da release' : a.cortado ? 'Tem mais: ver tudo no GitHub' : 'Ver tudo no GitHub'
+  const progresso = $('#at-progresso')
+  progresso.hidden = a.estado !== 'baixando'
+  progresso.value = a.progresso
+  const texto = $('#at-texto')
+  texto.textContent = textoAtualizacao(a)
+  texto.dataset.tipo = a.estado === 'erro' ? 'erro' : ''
+  const principal = $('#at-principal')
+  principal.hidden = a.estado === 'baixando'
+  principal.disabled = false
+  principal.textContent = {
+    disponivel: a.modo === 'atualiza' ? 'Atualizar agora' : 'Abrir a página da release',
+    pronta: 'Reiniciar e atualizar',
+    erro: 'Tentar de novo',
+  }[a.estado] || ''
+  // abre sozinha quando aparece a versão, quando o download termina e quando dá erro
+  const chave = `${a.versao} ${a.estado}`
+  if (a.estado !== 'baixando' && abertoPara !== chave && !$('#app').hidden) {
+    abertoPara = chave
+    abrirAtualizacao()
+  }
+}
+
+$('#btn-versao-nova').addEventListener('click', abrirAtualizacao)
+$('#at-depois').addEventListener('click', () => dialogo.close())
+$('#at-ver').addEventListener('click', () => api.abrirLink(atualizacao.url))
+$('#at-principal').addEventListener('click', async (ev) => {
+  const b = ev.currentTarget
+  const { estado, modo, url } = atualizacao
+  if (modo !== 'atualiza') return api.abrirLink(url)
+  b.disabled = true // um clique só; o estado seguinte libera de novo
+  if (estado !== 'pronta') return api.atualizacaoBaixar()
+  const r = await api.atualizacaoInstalar()
+  if (!r.ok) {
+    b.disabled = false
+    mostrarResultado('#at-texto', r.erro, 'erro')
+  }
+})
+$('#chk-avisar').addEventListener('change', async (ev) => renderEstado(await api.config({ avisarAtualizacao: ev.target.checked })))
 
 // ---------- abas ----------
 let abaAtual = 'inicio'
@@ -392,4 +488,5 @@ $('#btn-desconectar').addEventListener('click', async (ev) => {
   api.aoLog(addLog)
   api.aoEstado(renderEstado)
   api.aoMemes(() => { if (bibliotecaCarregada) carregarBiblioteca() })
+  api.aoAtualizacao(renderAtualizacao)
 })()

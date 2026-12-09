@@ -44,6 +44,18 @@ Já vem tudo dentro: não precisa instalar Node.js nem ffmpeg. As somas SHA-256 
 
 **Primeira vez?** Siga o **[tutorial passo a passo](docs/TUTORIAL.md)**.
 
+## Atualizações
+
+A partir da 1.2.0, o app avisa quando sai versão nova e mostra as novidades. Ele consulta o GitHub ao abrir e a cada 12 horas, e nada é baixado nem instalado sem o seu clique.
+
+- **Instalador do Windows e AppImage:** clique em **Atualizar agora** e depois em **Reiniciar e atualizar**.
+- **Portátil e `.deb`:** o aviso leva à página da release, e a troca é à mão.
+
+Pra desligar o aviso, use a chave **Avisar quando sair versão nova**, no fim do quadro "Como usar".
+
+> [!IMPORTANT]
+> **Quem está na 1.1.1 ou anterior** instala a 1.2.0 à mão, uma vez: essas versões ainda não têm o aviso. Baixe e instale por cima, sem desinstalar, e a conta continua conectada.
+
 ## Como funciona
 
 1. O figsom conecta no seu WhatsApp como um aparelho vinculado, igual ao WhatsApp Web, pelo QR code.
@@ -220,7 +232,9 @@ npm version patch            # ou minor / major
 git push --follow-tags
 ```
 
-O GitHub Actions confere se a tag bate com a versão do `package.json`, roda os testes com o ffmpeg que vai no app, monta o instalador e o portátil do Windows, o `.deb` e o AppImage do Linux, e publica a release com o `SHA256SUMS.txt`.
+O GitHub Actions confere se a tag bate com a versão do `package.json`, roda os testes com o ffmpeg que vai no app, monta o instalador e o portátil do Windows, o `.deb` e o AppImage do Linux, e publica a release com o `SHA256SUMS.txt`. Os `latest*.yml` e `.blockmap` que vão junto são o que o app usa pra se atualizar: não apague.
+
+As notas da release aparecem no aviso de versão nova do app, cortadas antes do título "Qual arquivo baixar?".
 
 Prefira esse caminho a criar a release pelo site: assim ela só aparece quando os arquivos estiverem prontos. Se você criar pelo site mesmo assim, o workflow só anexa os arquivos e mantém as notas que você escreveu.
 

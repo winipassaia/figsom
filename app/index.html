@@ -18,6 +18,7 @@
         <li>O <strong>risco de banimento é baixo</strong>: o figsom só age na sua própria conta, na conversa com você mesmo, e nunca manda mensagem pra outras pessoas, que é o que costuma levar a ban. Mas <strong>não é zero</strong>, então use um <strong>número secundário</strong> se puder.</li>
         <li>O formato da figurinha com som foi descoberto por engenharia reversa. Se a sua conta ainda não tem o recurso, você vai enviar algo que o WhatsApp ainda não liberou pra ela.</li>
         <li>O figsom não guarda suas mensagens e não baixa suas conversas. Ao conectar, ele recebe só os contatos e endereços que o WhatsApp manda pra todo aparelho vinculado.</li>
+        <li>Ele consulta o GitHub pra avisar quando sai versão nova (dá pra desligar). Nada é atualizado sem o seu clique.</li>
       </ul>
       <div class="aviso-acoes">
         <button id="btn-aceitar" class="btn btn-primario">Entendi, quero continuar</button>
@@ -81,6 +82,14 @@
             <dt>Desconectar</dt><dd>tira o figsom dos aparelhos conectados e apaga a sessão. Pra voltar, só com QR. Se estiver pausado, retome antes.</dd>
             <dt>Reconectar agora</dt><dd>derruba a conexão e conecta de novo na hora, sem QR. Use se o figsom parar de responder ou ficar preso em "Reconectando…".</dd>
           </dl>
+
+          <h3>Atualizações</h3>
+          <label class="chave">
+            <input type="checkbox" id="chk-avisar">
+            <span class="chave-trilho"></span>
+            <span>Avisar quando sair versão nova</span>
+          </label>
+          <p class="nota">O figsom consulta o GitHub ao abrir e a cada 12 horas. Nada é baixado sem o seu clique.</p>
         </aside>
       </div>
 
@@ -168,9 +177,24 @@
       <button id="btn-reconectar" class="btn btn-sec" hidden title="Derruba a conexão e conecta de novo na hora, com a sessão guardada (sem QR). Use se o figsom parar de responder ou ficar preso em Reconectando.">Reconectar agora</button>
       <button id="btn-pausar" class="btn btn-sec" hidden title="Para de atender os comandos sem desconectar a conta. Pra voltar não precisa de QR.">Pausar</button>
       <button id="btn-desconectar" class="btn btn-perigo" hidden title="Tira o figsom dos aparelhos conectados e apaga a sessão. Pra voltar, vai precisar do QR.">Desconectar conta</button>
+      <button id="btn-versao-nova" class="btn btn-mini btn-sec" hidden></button>
       <span id="versao" class="versao"></span>
     </footer>
   </div>
+
+  <!-- versão nova -->
+  <dialog id="atualizacao" class="atualizacao" aria-labelledby="at-titulo">
+    <h2 id="at-titulo"></h2>
+    <p id="at-sub" class="nota"></p>
+    <div id="at-novidades" class="novidades" tabindex="0"></div>
+    <button id="at-ver" class="btn btn-link" type="button">Ver tudo no GitHub</button>
+    <progress id="at-progresso" max="100" aria-label="Download da atualização" hidden></progress>
+    <p id="at-texto" class="nota resultado" role="status"></p>
+    <div class="atualizacao-acoes">
+      <button id="at-principal" class="btn btn-primario" type="button"></button>
+      <button id="at-depois" class="btn btn-sec" type="button">Depois</button>
+    </div>
+  </dialog>
 
   <script src="tela.js"></script>
 </body>
