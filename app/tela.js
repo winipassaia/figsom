@@ -9,7 +9,9 @@ const TEXTO_STATUS = {
   conectado: 'Conectado',
   reconectando: 'Reconectando…',
   pausado: 'Pausado',
+  desconectando: 'Desconectando…',
   deslogado: 'Desconectado',
+  'sessao-ilegivel': 'Sessão ilegível',
 }
 
 let ultimoStatus = null
@@ -57,6 +59,22 @@ function renderPalco(e) {
       el('h1', {}, e.status === 'iniciando' ? 'Conectando ao WhatsApp…' : 'Reconectando…'),
       el('p', {}, 'Isso leva só alguns segundos.'),
     )
+  } else if (e.status === 'desconectando') {
+    palco.append(
+      adesivoSom('calmo'),
+      el('h1', {}, 'Desconectando…'),
+      el('p', {}, 'Avisando o WhatsApp e apagando a sessão deste computador.'),
+    )
+  } else if (e.status === 'sessao-ilegivel') {
+    palco.append(
+      adesivoSom('calmo'),
+      el('h1', {}, 'Não consegui ler a sessão'),
+      el('p', { class: 'instrucao' },
+        'Um arquivo da sessão guardada neste computador está corrompido, e o figsom não conecta com ela. Clique em ',
+        el('b', {}, 'Desconectar conta'), ' (aqui embaixo) e conecte de novo pelo QR. Depois, no celular, confira em ',
+        el('b', {}, 'Aparelhos conectados'), ' se sobrou um figsom antigo e remova.'),
+      el('button', { class: 'btn btn-sec', onclick: () => api.conectar() }, 'Tentar de novo'),
+    )
   } else if (e.status === 'pausado') {
     palco.append(
       adesivoSom('calmo'),
@@ -85,7 +103,11 @@ function renderEstado(e) {
   // Pausar: só faz sentido com a conta já vinculada. Desconectar fica escondido quando pausado
   // (sem conexão não dá pra avisar o WhatsApp; a tela de pausado explica: retomar e depois desconectar).
   $('#btn-pausar').hidden = !['conectado', 'reconectando'].includes(e.status)
-  $('#btn-desconectar').hidden = !['conectado', 'aguardando-qr', 'reconectando'].includes(e.status)
+  // Reconectar agora: conectado (ver se volta a responder) ou tentando conectar (pula a espera)
+  // e só com conta vinculada (na primeira conexão ele só geraria outro QR); some enquanto desconecta
+  $('#btn-reconectar').hidden = !(e.vinculado && ['conectado', 'reconectando', 'iniciando'].includes(e.status))
+  // sessão ilegível: Desconectar é o caminho pra voltar (apaga a sessão e pede QR novo)
+  $('#btn-desconectar').hidden = !['conectado', 'aguardando-qr', 'reconectando', 'sessao-ilegivel'].includes(e.status)
   $('#versao').textContent = e.versao ? `v${e.versao}` : ''
   renderPalco(e)
   renderBaixador(e)
@@ -333,6 +355,11 @@ $('#btn-aceitar').addEventListener('click', async () => {
 })
 $('#btn-memes').addEventListener('click', () => api.abrirMemes())
 $('#btn-pausar').addEventListener('click', () => api.pausar())
+$('#btn-reconectar').addEventListener('click', async (ev) => {
+  const b = ev.currentTarget
+  b.disabled = true // um clique por vez: o andamento aparece na Atividade
+  try { await api.reconectar() } finally { b.disabled = false }
+})
 $('#chk-apagar').addEventListener('change', (ev) => api.config({ apagarPedido: ev.target.checked }))
 document.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => api.abrirLink(b.dataset.link)))
 

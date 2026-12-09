@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('figsom', {
   aceitarAviso: () => ipcRenderer.invoke('aceitar-aviso'),
   conectar: () => ipcRenderer.invoke('conectar'),
   pausar: () => ipcRenderer.invoke('pausar'),
+  reconectar: () => ipcRenderer.invoke('reconectar'),
   desconectar: () => ipcRenderer.invoke('desconectar'),
   abrirMemes: () => ipcRenderer.invoke('abrir-memes'),
   config: (mudancas) => ipcRenderer.invoke('config', mudancas),

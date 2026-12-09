@@ -130,7 +130,9 @@ code {
 .status[data-status="conectado"] .status-ponto { background: var(--menta); box-shadow: 0 0 0 4px rgba(23, 166, 115, 0.18); }
 .status[data-status="aguardando-qr"] .status-ponto,
 .status[data-status="iniciando"] .status-ponto,
+.status[data-status="desconectando"] .status-ponto,
 .status[data-status="reconectando"] .status-ponto { background: var(--ambar); animation: piscar 1.2s ease-in-out infinite; }
+.status[data-status="sessao-ilegivel"] .status-ponto,
 .status[data-status="deslogado"] .status-ponto { background: var(--erro); }
 .status[data-status="pausado"] .status-ponto { background: var(--ambar); }
 

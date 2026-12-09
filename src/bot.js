@@ -4,8 +4,9 @@
 // Eventos:
 //   'log'      ({ nivel: 'info'|'ok'|'aviso'|'erro', texto })
 //   'qr'       (string do QR)
-//   'status'   ('iniciando'|'aguardando-qr'|'conectado'|'reconectando'|'pausado'|'parado'|'deslogado')
+//   'status'   ('iniciando'|'aguardando-qr'|'conectado'|'reconectando'|'pausado'|'parado'|'desconectando'|'deslogado'|'sessao-ilegivel')
 //              pausado = desligado pelo usuário com a sessão guardada (volta sem QR)
+//              sessao-ilegivel = o creds.json da sessão está corrompido: parado até o usuário desconectar
 //   'conta'    ({ nome, numero })
 //   'baixador' ({ estado: 'desligado'|'baixando'|'pronto'|'erro', progresso?, versao? })
 //   'memes'    () a pasta de memes ganhou um vídeo novo
@@ -15,13 +16,11 @@ import makeWASocket, {
   WAMessageStubType,
   jidNormalizedUser,
   useMultiFileAuthState,
-  DisconnectReason,
-  fetchLatestBaileysVersion,
   downloadContentFromMessage,
 } from 'baileys'
 import pino from 'pino'
 import { EventEmitter } from 'node:events'
-import { createWriteStream, constants as fsConst } from 'node:fs'
+import { createWriteStream, readFileSync, constants as fsConst } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { Transform } from 'node:stream'
@@ -35,6 +34,8 @@ import {
 import { interpretarComando, textoAjuda, acharLink } from './comandos.js'
 import { VIDEO, AUDIO, nomeSeguro, acharArquivo, listarBiblioteca, higienizarNome, nomeDoTitulo, nomeLivre } from './memes.js'
 import { ComponenteYtDlp, validarLink, baixarComYtDlp, acharNoPath, NOME_SITE } from './baixar.js'
+import { decidirQueda, estadoInicial, significado, limparSessoesSinal, EscolhaVersao } from './conexao.js'
+import { RegistroConexao } from './registro.js'
 
 const LIMITE_VIDEO = 100 * 1024 * 1024 // 100 MB: só os 10 primeiros segundos são usados mesmo
 const LIMITE_SEG = 10 // a figurinha usa no máximo 10 s
@@ -87,6 +88,7 @@ export class FigsomBot extends EventEmitter {
     soConversaComigo = true,
     capturar = false,
     sincronizacao = process.env.FIGSOM_SYNC || 'minima', // veja MODOS_SINCRONIZACAO
+    registroConexao, // arquivo do registro de conexão (padrão: figsom-conexao.log ao lado da pasta auth)
   } = {}) {
     super()
     this.sincronizacao = MODOS_SINCRONIZACAO[sincronizacao] ? sincronizacao : 'minima'
@@ -101,9 +103,14 @@ export class FigsomBot extends EventEmitter {
     this.parando = false
     this.status = 'parado'
     this.jaVistos = new Set()
-    this.tentativas = 0
     this.geracao = 0 // muda a cada start/stop/logout: invalida sockets e timers antigos
     this.timerReconexao = null
+    this.conexao = estadoInicial() // política de reconexão (src/conexao.js)
+    this.versoes = new EscolhaVersao({ pasta: authDir })
+    this.registro = new RegistroConexao(registroConexao || path.join(path.dirname(path.resolve(authDir)), 'figsom-conexao.log'))
+    this.criarSocket = makeWASocket // os testes trocam por um socket falso
+    this.carregarSessao = useMultiFileAuthState // idem
+    this.vinculado = false // tem conta vinculada (creds.me.id): sem isso, "Reconectar agora" só geraria outro QR
     this.enviadas = new Map() // id → mensagem enviada (o PRÓPRIO objeto, pro reenvio funcionar)
     this.jidComigo = null // a conversa "Você" como ela chegou nos comandos (número ou LID)
     this.baixarLinks = !!baixarLinks
@@ -143,28 +150,44 @@ export class FigsomBot extends EventEmitter {
     try { sock?.end(undefined) } catch {}
   }
 
-  async start() {
+  // buscarVersao: busca a versão do WhatsApp Web de novo em vez de reaproveitar a última busca
+  // (depois de um 405 e no "Reconectar agora")
+  // Nunca lança: uma falha antes do socket existir vai pra falhaAoIniciar (nova tentativa, ou parar se a
+  // sessão estiver ilegível), em vez de deixar o figsom parado em "Conectando…".
+  async start({ buscarVersao = false } = {}) {
     this.cancelarReconexao()
     this.encerrarSocket()
     const geracao = ++this.geracao
     this.parando = false
+    this.conectadoEm = null
+    this.vinculado = this.lerVinculado()
     this.setStatus('iniciando')
     if (this.problemaFormato && geracao === 1) {
       this.log(`O formato da figurinha com som não está saindo certo com esta versão do Baileys (${this.problemaFormato}). O envio fica desligado.`, 'erro')
     }
-    await fs.mkdir(this.memesDir, { recursive: true })
-    const { state, saveCreds } = await useMultiFileAuthState(this.authDir)
-    let version
     try {
-      ;({ version } = await comPrazo(fetchLatestBaileysVersion(), 8000))
-    } catch {
-      this.log('Não consegui checar a versão do WhatsApp Web, usando a padrão.', 'aviso')
+      await this.abrirSocket(geracao, { buscarVersao })
+    } catch (e) {
+      this.falhaAoIniciar(e, geracao)
     }
+  }
+
+  async abrirSocket(geracao, { buscarVersao }) {
+    await fs.mkdir(this.memesDir, { recursive: true })
+    const { state, saveCreds } = await this.carregarSessao(this.authDir)
+    const escolha = await this.versoes.escolher({ buscarDeNovo: buscarVersao })
+    for (const f of escolha.falhas) this.registro.registrar('versao-falhou', f)
     // Enquanto esperávamos, alguém pode ter chamado stop/logout/start: aí este start morre aqui
     if (geracao !== this.geracao || this.parando) return
+    if (escolha.buscou && /^(salva|embutida)/.test(escolha.origem)) {
+      this.log(`Não consegui checar a versão do WhatsApp Web, usando ${escolha.origem.startsWith('salva') ? 'a última que funcionou' : 'a que vem com o figsom'}.`, 'aviso')
+    }
+    const { versao, origem } = escolha
+    this.versaoAtual = { versao, origem }
+    this.registro.registrar('conectando', { versao, origem })
 
-    const sock = makeWASocket({
-      ...(version ? { version } : {}),
+    const sock = this.criarSocket({
+      version: versao,
       auth: state,
       logger: this.logger,
       markOnlineOnConnect: false,
@@ -189,14 +212,17 @@ export class FigsomBot extends EventEmitter {
           this.emit('qr', qr)
         }
         if (connection === 'open') {
-          this.tentativas = 0
+          this.conectadoEm = Date.now()
+          this.vinculado = true
+          this.registro.registrar('conectado', { versao, origem })
+          this.versoes.lembrarQueConectou(versao, origem) // sem await: não atrasa o "Conectado!"
           this.setStatus('conectado')
           const numero = (sock.user?.id || '').split(':')[0].split('@')[0]
           this.emit('conta', { nome: sock.user?.name || '', numero })
           this.log(`Conectado${sock.user?.name ? ' como ' + sock.user.name : ''}! Agora é só usar o "!criar" na conversa com você mesmo ("!ajuda" mostra todos os comandos).`, 'ok')
           await this.conferirVinculo()
         }
-        if (connection === 'close') await this.aoFechar(lastDisconnect, geracao)
+        if (connection === 'close') await this.aoFechar(lastDisconnect, geracao, sock)
       } catch (e) {
         this.log(`Erro na conexão: ${limparCaminhos(e.message)}`, 'erro')
       }
@@ -238,36 +264,118 @@ export class FigsomBot extends EventEmitter {
     }
   }
 
-  async aoFechar(lastDisconnect, geracao) {
-    this.sock = null
+  // Cada código de queda tem um tratamento (a decisão fica em decidirQueda, src/conexao.js)
+  // sock: o socket que caiu (sem ele, a queda veio de um start que falhou antes de ter socket).
+  // Depois de cada await, confere a geração: um start mais novo pode ter começado no meio.
+  async aoFechar(lastDisconnect, geracao, sock) {
+    if (sock && this.sock === sock) this.sock = null
+    if (geracao !== this.geracao) return // queda de um start velho: o mais novo cuida da conexão
     const code = lastDisconnect?.error?.output?.statusCode
+    const conectadoHaMs = this.conectadoEm ? Date.now() - this.conectadoEm : 0
+    this.conectadoEm = null
     if (this.parando) {
+      this.registro.registrar('parado')
       this.setStatus('parado')
-    } else if (code === DisconnectReason.loggedOut) {
+      return
+    }
+    const d = decidirQueda(this.conexao, { codigo: code, conectadoHaMs })
+    this.conexao = d.estado
+    this.registro.registrar('queda', {
+      codigo: code, motivo: lastDisconnect?.error?.message, acao: d.acao, espera: d.esperaMs != null ? `${d.esperaMs}ms` : '',
+      tentativa: d.estado.tentativas || '', ...this.versaoAtual,
+    })
+    if (d.acao === 'deslogar') {
+      // "desconectando" antes do await: nada de Reconectar agora enquanto a sessão é apagada
+      this.parando = true
+      this.setStatus('desconectando')
       this.log('A conta foi desconectada pelo celular. Conecte de novo pelo QR.', 'aviso')
       await this.apagarSessao()
+      if (geracao !== this.geracao) return
       this.setStatus('deslogado')
-    } else if (code === DisconnectReason.forbidden) {
+    } else if (d.acao === 'parar' && code === 403) {
       // 403: não adianta insistir (conta bloqueada/banida ou aparelhos vinculados bloqueados)
       this.log('O WhatsApp recusou a conexão (403). Isso costuma indicar que a conta foi bloqueada ou que ela não pode usar aparelhos vinculados agora. Parei de tentar; confira o WhatsApp no celular.', 'erro')
       this.setStatus('parado')
-    } else if (code === DisconnectReason.connectionReplaced) {
+    } else if (d.acao === 'parar' && code === 411) {
+      // 411: o WhatsApp não aceita este aparelho vinculado; o próprio Baileys trata como fatal
+      this.log('O WhatsApp não aceitou este aparelho vinculado (411). Parei de tentar. Confira o WhatsApp no celular; se o figsom não aparecer mais em "Aparelhos conectados", conecte de novo pelo QR.', 'erro')
+      this.setStatus('parado')
+    } else if (d.acao === 'parar') {
       // 440: a mesma sessão conectou em outro lugar; insistir faria um derrubar o outro sem parar
       this.log('Esta sessão foi aberta em outro lugar (outra janela do figsom, ou o modo terminal usando a mesma pasta). Parei por aqui pra um não ficar derrubando o outro.', 'erro')
       this.setStatus('parado')
     } else {
       this.setStatus('reconectando')
-      this.tentativas++
-      const segundos = Math.min(2 ** this.tentativas, 30) // 2s, 4s, 8s... até 30s
-      if (this.tentativas === 4) this.log('Não estou conseguindo falar com o WhatsApp. Confira sua internet; vou continuar tentando.', 'erro')
-      this.log(`Conexão caiu (${code ?? '?'}), tentando de novo em ${segundos}s...`, 'aviso')
-      this.cancelarReconexao()
-      this.timerReconexao = setTimeout(() => {
-        this.timerReconexao = null
-        if (this.parando || geracao !== this.geracao) return
-        this.start().catch((e) => this.log(limparCaminhos(e.message), 'erro'))
-      }, segundos * 1000)
+      if (d.trocarVersao) {
+        this.versoes.marcarRecusada(this.versaoAtual?.versao)
+        this.registro.registrar('versao-recusada', this.versaoAtual)
+      }
+      if (d.limparSinal) {
+        // enquanto apaga, "Reconectar agora" fica recusado (não sobe socket com a pasta pela metade)
+        this.limpandoSinal = true
+        let n = 0
+        try { n = await limparSessoesSinal(this.authDir) } finally { this.limpandoSinal = false }
+        if (geracao !== this.geracao || this.parando) return
+        this.registro.registrar('sinal-limpo', { detalhe: `${n} arquivos` })
+        this.log('Limpei as sessões de criptografia guardadas pra destravar a conexão. A conta continua conectada (sem QR); o WhatsApp refaz essas sessões sozinho.', 'aviso')
+      }
+      if (d.avisar) {
+        this.log(`A conexão já caiu ${d.estado.mesmoMotivo} vezes seguidas com o código ${code ?? '?'}: ${significado(code)}. Vou continuar tentando; se não voltar, clique em Reconectar agora.`, 'erro')
+      }
+      if (d.esperaMs === 0) this.log(`O WhatsApp pediu pra reiniciar a conexão (${code}). Reconectando...`)
+      else this.log(`Conexão caiu (${code ?? '?'}), tentando de novo em ${Math.ceil(d.esperaMs / 1000)}s...`, 'aviso')
+      this.agendarReconexao(d.esperaMs, geracao, { buscarVersao: d.trocarVersao })
     }
+  }
+
+  agendarReconexao(ms, geracao, opcoes) {
+    this.cancelarReconexao()
+    this.timerReconexao = setTimeout(() => {
+      this.timerReconexao = null
+      if (this.parando || geracao !== this.geracao) return
+      this.start(opcoes)
+    }, ms)
+  }
+
+  // Um start que falhou antes de ter socket. Sessão ilegível (creds.json corrompido sem .bak bom):
+  // para e explica, sem apagar nada; quem decide é o usuário, desconectando. O resto (sem internet pra
+  // buscar a versão, arquivo ocupado com EBUSY/EPERM...) conta como mais uma queda, com espera.
+  falhaAoIniciar(e, geracao) {
+    const texto = limparCaminhos(e?.message || e)
+    if (geracao !== this.geracao || this.parando) return // um start mais novo (ou stop/logout) já assumiu
+    if (e?.name === 'AuthFileCorruptError') {
+      this.registro.registrar('sessao-ilegivel', { motivo: path.basename(e.path || '') || texto })
+      this.log('Não consegui ler a sessão guardada neste computador: um arquivo dela está corrompido. Clique em Desconectar conta e conecte de novo pelo QR; depois, no celular, confira em "Aparelhos conectados" se sobrou um figsom antigo e remova.', 'erro')
+      this.setStatus('sessao-ilegivel')
+      return
+    }
+    this.log(`Não consegui iniciar a conexão: ${texto}`, 'erro')
+    this.aoFechar({ error: { message: texto } }, geracao).catch(() => {})
+  }
+
+  // Lê o creds.json na hora (pequeno): tem conta vinculada? Ilegível conta como não.
+  lerVinculado() {
+    try {
+      return !!JSON.parse(readFileSync(path.join(this.authDir, 'creds.json'), 'utf8'))?.me?.id
+    } catch {
+      return false
+    }
+  }
+
+  // "Reconectar agora": derruba o socket e conecta de novo na hora, com a sessão guardada (sem QR).
+  // Vale conectado (pra ver se a conexão volta a responder) e reconectando (pula a espera), sempre com
+  // conta vinculada. Recusa enquanto desconecta (logout, 401) ou limpa as sessões de sinal.
+  // motivo: 'usuario' (botão) ou 'suspensao' (o computador acordou). Devolve false se não se aplica.
+  async reconectarAgora(motivo = 'usuario') {
+    if (this.parando || this.limpandoSinal || !this.vinculado) return false
+    if (!['conectado', 'reconectando', 'iniciando'].includes(this.status)) return false
+    this.registro.registrar('reconectar-agora', { detalhe: motivo })
+    this.log(motivo === 'suspensao'
+      ? 'O computador voltou da suspensão: reconectando agora...'
+      : '🔄 Reconectando agora, com a sessão guardada (sem QR)...')
+    this.conexao = { ...this.conexao, tentativas: 0 } // a espera recomeça do começo
+    await this.start({ buscarVersao: motivo === 'usuario' })
+    return true
   }
 
   async stop(status = 'parado') {
@@ -275,6 +383,7 @@ export class FigsomBot extends EventEmitter {
     this.geracao++
     this.cancelarReconexao()
     this.encerrarSocket()
+    this.registro.registrar(status)
     this.setStatus(status)
   }
 
@@ -296,13 +405,17 @@ export class FigsomBot extends EventEmitter {
 
   // Desconecta a conta (some de "Aparelhos conectados") e apaga a sessão local
   async logout() {
+    // sessão ilegível: não dá pra saber se havia conta, então trata como vinculada (avisa pra conferir no celular)
+    const ilegivel = this.status === 'sessao-ilegivel'
     this.parando = true
     this.geracao++
     this.cancelarReconexao()
     const sock = this.sock
     this.sock = null // a partir daqui, eventos desse socket são ignorados
+    // antes do primeiro await: some o "Reconectar agora" e nada sobe um socket novo no meio
+    this.setStatus('desconectando')
     // registrado = já tinha conta vinculada (pelo socket, ou pela sessão salva se estiver pausado)
-    const registrado = !!sock?.authState?.creds?.me?.id || (await this.temSessaoSalva())
+    const registrado = ilegivel || !!sock?.authState?.creds?.me?.id || (await this.temSessaoSalva())
     let avisou = false
     if (sock && registrado) {
       try {
@@ -312,6 +425,7 @@ export class FigsomBot extends EventEmitter {
     }
     try { sock?.end(undefined) } catch {}
     await this.apagarSessao()
+    this.registro.registrar('desconectado', { detalhe: avisou ? 'avisou o WhatsApp' : 'sem avisar o WhatsApp' })
     this.setStatus('deslogado')
     if (avisou || !registrado) {
       this.log('Conta desconectada e sessão apagada deste computador.', 'ok')
@@ -322,6 +436,7 @@ export class FigsomBot extends EventEmitter {
 
   async apagarSessao() {
     this.jidComigo = null
+    this.vinculado = false
     try {
       await fs.rm(this.authDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
     } catch (e) {

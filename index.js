@@ -38,6 +38,6 @@ process.on('SIGINT', async () => {
 
 export { bot }
 if (process.env.NO_START !== '1') {
-  bot.start()
+  bot.start().catch((e) => console.error('Não consegui iniciar:', e.message))
   if (config.baixarLinks) bot.conferirBaixador()
 }

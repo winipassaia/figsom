@@ -79,6 +79,7 @@
           <dl class="variacoes">
             <dt>Pausar</dt><dd>para de atender os comandos, mas a conta continua conectada. Volta sem QR. Fechar a janela faz o mesmo.</dd>
             <dt>Desconectar</dt><dd>tira o figsom dos aparelhos conectados e apaga a sessão. Pra voltar, só com QR. Se estiver pausado, retome antes.</dd>
+            <dt>Reconectar agora</dt><dd>derruba a conexão e conecta de novo na hora, sem QR. Use se o figsom parar de responder ou ficar preso em "Reconectando…".</dd>
           </dl>
         </aside>
       </div>
@@ -164,6 +165,7 @@
         <span>Apagar o comando depois de enviar</span>
       </label>
       <span class="rodape-espaco"></span>
+      <button id="btn-reconectar" class="btn btn-sec" hidden title="Derruba a conexão e conecta de novo na hora, com a sessão guardada (sem QR). Use se o figsom parar de responder ou ficar preso em Reconectando.">Reconectar agora</button>
       <button id="btn-pausar" class="btn btn-sec" hidden title="Para de atender os comandos sem desconectar a conta. Pra voltar não precisa de QR.">Pausar</button>
       <button id="btn-desconectar" class="btn btn-perigo" hidden title="Tira o figsom dos aparelhos conectados e apaga a sessão. Pra voltar, vai precisar do QR.">Desconectar conta</button>
       <span id="versao" class="versao"></span>

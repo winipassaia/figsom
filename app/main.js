@@ -1,6 +1,6 @@
 // figsom (app com janela) — processo principal do Electron
 
-import { app, BrowserWindow, ipcMain, shell, Menu } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, Menu, powerMonitor } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -25,6 +25,7 @@ const AUTH_DIR = path.join(DADOS, 'auth')
 const CONFIG_ARQ = path.join(DADOS, 'config.json')
 const BIN_DIR = path.join(DADOS, 'bin') // yt-dlp, baixado só se a chave "Baixar de links" for ligada
 const MINIATURAS_DIR = path.join(DADOS, 'miniaturas')
+const REGISTRO_CONEXAO = path.join(DADOS, 'figsom-conexao.log') // sempre ligado; sem mensagens nem número
 // no modo demo (prints de desenvolvimento) a pasta de memes é de mentira, dentro do --user-data-dir
 const MEMES_DIR = process.env.FIGSOM_DEMO ? path.join(DADOS, 'memes-demo') : path.join(app.getPath('documents'), 'figsom', 'memes')
 const PAGINA = path.join(__dirname, 'index.html')
@@ -94,6 +95,7 @@ function criarBot() {
     dicaBaixador: 'Pra ligar: no figsom do computador, abra a aba Memes e ligue a chave "Baixar de links (X e TikTok)".',
     apagarPedido: config.apagarPedido,
     soConversaComigo: true,
+    registroConexao: REGISTRO_CONEXAO,
   })
   bot.on('log', addLog)
   bot.on('baixador', (b) => {
@@ -130,6 +132,7 @@ const publico = () => ({
   status: estado.status,
   qr: estado.qr,
   conta: estado.conta,
+  vinculado: !!bot?.vinculado, // tem conta vinculada: só aí o "Reconectar agora" faz sentido
   baixador: estado.baixador,
   config,
   memesDir: MEMES_DIR,
@@ -138,12 +141,13 @@ const publico = () => ({
 
 async function iniciarBot() {
   garantirBot()
-  if (['iniciando', 'aguardando-qr', 'conectado', 'reconectando'].includes(bot.status)) return
+  if (['iniciando', 'aguardando-qr', 'conectado', 'reconectando', 'desconectando'].includes(bot.status)) return
   addLog({ nivel: 'info', texto: 'Iniciando conexão com o WhatsApp...', hora: new Date() })
   try {
-    await bot.start()
+    await bot.start() // não deveria lançar (as falhas viram nova tentativa ou "sessao-ilegivel")
   } catch (e) {
     addLog({ nivel: 'erro', texto: `Não consegui iniciar: ${limparCaminhos(e.message)}`, hora: new Date() })
+    if (bot.status === 'iniciando') bot.setStatus('parado') // não deixa a tela presa em "Conectando…"
   }
 }
 
@@ -175,6 +179,10 @@ tratar('conectar', () => iniciarBot())
 // Pausar = desligar sem perder a sessão (igual a fechar o app ou o Ctrl+C do terminal)
 tratar('pausar', async () => {
   await bot?.pausar()
+})
+// Reconectar agora: derruba e conecta de novo na hora, sem QR (conectado ou reconectando)
+tratar('reconectar', async () => {
+  await bot?.reconectarAgora('usuario')
 })
 tratar('desconectar', async () => {
   await bot?.logout()
@@ -332,6 +340,8 @@ app.whenReady().then(async () => {
     addLog({ nivel: 'erro', texto: 'O ffmpeg que vem com o figsom não foi encontrado. Reinstale o figsom (às vezes o antivírus remove o arquivo).', hora: new Date() })
   }
   if (config.aceitouAviso) iniciarBot()
+  // Ao acordar da suspensão a conexão antiga costuma estar morta sem saber: reconecta na hora
+  powerMonitor.on('resume', () => { bot?.reconectarAgora('suspensao') })
 })
 
 app.on('window-all-closed', async () => {

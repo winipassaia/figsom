@@ -162,7 +162,9 @@ O modo terminal precisa do ffmpeg no PATH. Guias: [Windows](docs/TERMINAL.md) e 
 
 O app usa o ffmpeg de `vendor/ffmpeg/` (ou o da variável `FIGSOM_FFMPEG`, ou o do PATH). Pra empacotar localmente (`npm run dist:win` / `dist:linux`), ponha lá um ffmpeg com `libwebp` e `libopus`: o mesmo build LGPL que o workflow baixa (veja o topo do `release.yml`). Os testes usam o ffmpeg do PATH ou o da variável `FIGSOM_FFMPEG`. Os testes do baixador usam um GitHub falso e não acessam a internet; o download de verdade do X e do TikTok fica fora do CI.
 
-Pra investigar problema de conexão ou de mensagem que não chega, rode com `FIGSOM_LOG` apontando pra um arquivo: ele grava o log do Baileys (conexão, criptografia, recibos), sem o texto das mensagens. Fica só no seu computador.
+O registro de conexão fica sempre ligado: `figsom-conexao.log` na pasta de dados do app (`%APPDATA%\figsom`, `~/.config/figsom`) ou, no modo terminal, ao lado da pasta `auth`. Uma linha por evento (conectando, conectado, queda com código e motivo, versão do WhatsApp Web e de onde ela veio), sem mensagens, número ou nome da conta, girando em 200 KB. A política de reconexão por código e a escolha da versão ficam em `src/conexao.js`.
+
+Pra investigar mais a fundo problema de conexão ou de mensagem que não chega, rode com `FIGSOM_LOG` apontando pra um arquivo: ele grava o log do Baileys (conexão, criptografia, recibos), sem o texto das mensagens. Fica só no seu computador.
 
 ```bash
 FIGSOM_LOG=/tmp/figsom.log npm run app
@@ -176,7 +178,7 @@ FIGSOM_DEMO=1 FIGSOM_DEMO_SAIDA=/tmp/prints npx electron . --user-data-dir=/tmp/
 
 | Pasta | Conteúdo |
 |---|---|
-| `src/` | Núcleo: conexão e comandos (`bot.js`), leitura dos comandos (`comandos.js`), download com o yt-dlp (`baixar.js`), pasta de memes e miniaturas (`memes.js`), formato e envio (`enviar.js`), captura e engenharia reversa (`raw.js`, `captura.js`) |
+| `src/` | Núcleo: conexão e comandos (`bot.js`), reconexão por código e versão do WhatsApp Web (`conexao.js`), registro de conexão (`registro.js`), leitura dos comandos (`comandos.js`), download com o yt-dlp (`baixar.js`), pasta de memes e miniaturas (`memes.js`), formato e envio (`enviar.js`), captura e engenharia reversa (`raw.js`, `captura.js`) |
 | `app/` | App com janela (Electron): processo principal, ponte segura e interface |
 | `index.js` | Modo terminal |
 | `.github/workflows/release.yml` | Gera os instaladores e publica a release a cada tag `v*` |

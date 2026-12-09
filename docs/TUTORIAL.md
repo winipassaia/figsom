@@ -137,6 +137,7 @@ Tem dois botões no canto de baixo, e eles fazem coisas bem diferentes:
 | Pra voltar | Clique em **Retomar**. Não precisa de QR. | Só escaneando o QR de novo. |
 | Quando usar | Quer deixar o figsom quieto por um tempo, sem fechar a janela. | Vai parar de usar, trocar de conta ou desinstalar. |
 
+- **Reconectar agora** (ao lado de Pausar) derruba a conexão e conecta de novo na hora, com a sessão guardada, sem QR. Serve pra quando o figsom parece conectado mas não responde, ou quando fica preso em **Reconectando…** (ele pula a espera e busca de novo a versão do WhatsApp Web). Quando o computador volta da suspensão, o figsom faz isso sozinho.
 - **Fechar a janela** faz o mesmo que Pausar: desliga o figsom sem desconectar a conta. Ele não fica rodando escondido, e na próxima vez que você abrir, ele conecta sozinho, sem QR.
 - Um comando mandado com o figsom pausado ou fechado é atendido quando você retomar ou abrir ele de novo.
 - Pra desconectar estando pausado, clique em **Retomar** antes: o figsom precisa estar conectado pra avisar o WhatsApp.
@@ -192,6 +193,7 @@ O `!salvar` nunca apaga nada: se já existir um `gato`, ele salva como `gato-2` 
 |---|---|
 | "O Windows protegeu o computador" | **Mais informações** → **Executar assim mesmo**. |
 | O QR não aparece e fica em "Conectando…" | Confira sua internet. A Atividade mostra se ele está tentando de novo. |
+| Fica em "Reconectando…" e não volta | O figsom continua tentando sozinho, com uma espera cada vez maior, e depois de algumas quedas seguidas a Atividade diz o código e o que ele costuma significar. Clique em **Reconectar agora** pra tentar na hora. Se não voltar, confira a internet e se o figsom ainda aparece em **Aparelhos conectados** no celular. Pra pedir ajuda, mande o [registro de conexão](#onde-ficam-os-dados): ele não tem mensagens, número nem nome da conta. |
 | `!criar` não faz nada (nem aparece o ⏳) | Confira se está na conversa **"Você"** ([como achar](#como-achar-a-conversa-você)) e se o figsom está aberto e **Conectado**. Se estiver tudo certo e mesmo assim nada acontecer, clique em **Desconectar conta** e conecte de novo pelo QR. Quem vinculou na 1.1.0 precisa fazer isso uma vez: o figsom avisa na Atividade. |
 | O comando ficou com ❌ | Deu erro: o motivo aparece na **Atividade** do figsom (nos comandos com link, ele também responde na conversa). O mais comum é esquecer de **responder** o vídeo (segurar → Responder). |
 | O figsom parou de apagar o `!som` | Na versão 1.1, a mensagem do comando fica e ganha um ✅. Pra voltar a apagar, ligue **Apagar o comando depois de enviar** no rodapé. |
@@ -211,6 +213,7 @@ O `!salvar` nunca apaga nada: se já existir um `gato`, ele salva como `gato-2` 
 | **Criar e enviar** está apagado | O figsom precisa estar **Conectado** pra mandar a figurinha. |
 | "Esta sessão foi aberta em outro lugar" | Tem outra janela do figsom (ou o modo terminal com a mesma sessão) aberta. Feche a outra e clique em **Conectar WhatsApp**. |
 | "O WhatsApp recusou a conexão (403)" | O WhatsApp bloqueou o acesso. Abra o WhatsApp no celular pra ver se a conta tem algum aviso, e pare de usar o figsom nessa conta. |
+| "Não consegui ler a sessão" / **Sessão ilegível** | Um arquivo da sessão guardada no computador se corrompeu (às vezes acontece se o PC desliga no meio de uma gravação). O figsom não apaga nada sozinho: clique em **Desconectar conta** e conecte de novo pelo QR. Depois confira em **Aparelhos conectados** no celular se sobrou um figsom antigo e remova. |
 | Desconectei pelo celular | Abra o figsom de novo e escaneie o novo QR. |
 | Linux: o app fecha sem abrir (Ubuntu 24.04+) | Use o `.deb` em vez do AppImage. |
 | AppImage não abre no Linux | `chmod +x` no arquivo e, se pedir FUSE, instale o `libfuse2` (`libfuse2t64` no Ubuntu 24.04). |
@@ -223,6 +226,9 @@ O `!salvar` nunca apaga nada: se já existir um `gato`, ele salva como `gato-2` 
 | Pasta de memes | `Documentos\figsom\memes` | `~/Documentos/figsom/memes` (ou `~/Documents`) |
 | yt-dlp (só se ligar "Baixar de links") | `%APPDATA%\figsom\bin` | `~/.config/figsom/bin` |
 | Miniaturas da aba Memes | `%APPDATA%\figsom\miniaturas` | `~/.config/figsom/miniaturas` |
+| Registro de conexão (quando conectou, caiu e por quê) | `%APPDATA%\figsom\figsom-conexao.log` | `~/.config/figsom/figsom-conexao.log` |
+
+O registro de conexão fica sempre ligado e é pequeno: passando de 200 KB, o antigo vira `figsom-conexao.log.1` e começa outro. Cada linha tem a hora, o que aconteceu, o código da queda, o motivo e a versão do WhatsApp Web usada. Ele nunca guarda mensagens, número de telefone ou nome da conta. No modo terminal, ele fica na pasta do figsom, ao lado da pasta `auth`.
 
 > [!CAUTION]
 > A pasta `auth` dá acesso total ao seu WhatsApp. Nunca compartilhe, e não deixe ela dentro de pastas sincronizadas (OneDrive, Dropbox, Syncthing...). Pra apagar, use **Desconectar conta**.
