@@ -106,3 +106,12 @@ test('assinatura: arquivo que não é WebP (ou cortado) passa sem mudar', () => 
   const cortada = animada.subarray(0, animada.length - 10)
   assert.equal(comAssinatura(cortada), cortada)
 })
+
+test('limparCaminhos reduz qualquer caminho absoluto ao nome do arquivo', () => {
+  assert.equal(limparCaminhos('erro em D:\\Documentos\\Meus Memes\\gato.mp4: inválido'), 'erro em gato.mp4: inválido')
+  assert.equal(limparCaminhos('D:/pasta/outra/a.ogg falhou'), 'a.ogg falhou')
+  assert.equal(limparCaminhos('open \\\\nas\\fotos\\a.png'), 'open a.png')
+  assert.equal(limparCaminhos('falhou em /mnt/dados/memes/a.ogg'), 'falhou em a.ogg')
+  assert.equal(limparCaminhos('open C:\\Users\\Fulano de Tal\\a.mp4'), 'open ~\\a.mp4')
+  assert.equal(limparCaminhos('veja https://x.com/a/status/1 e/ou tente'), 'veja https://x.com/a/status/1 e/ou tente')
+})

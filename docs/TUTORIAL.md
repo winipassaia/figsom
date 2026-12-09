@@ -81,11 +81,13 @@ Mais detalhes no [README](../README.md#como-achar-a-conversa-você).
 
 > Também vale responder uma mensagem com link do X ou do TikTok: veja a [Parte 4](#parte-4-baixar-do-x-e-do-tiktok).
 
-1. Envie um vídeo curto nessa conversa. O figsom usa no máximo **10 segundos**. Pra vídeos com muito movimento, 3 a 5 segundos funcionam melhor (a figurinha precisa ficar com até ~1 MB pra animar).
+1. Envie um vídeo curto nessa conversa. O figsom usa no máximo **10 segundos**. Pra vídeos com muito movimento, 3 a 5 segundos funcionam melhor (a figurinha com som precisa ficar com até ~1 MB pra animar).
 2. **Segure o dedo no vídeo** e toque em **Responder**.
 3. Escreva `!criar` e envie.
 
-O figsom reage ao seu `!criar` com ⏳ enquanto trabalha. Em alguns segundos a **figurinha com som** chega na conversa, com um ícone de áudio, e a reação vira ✅. Se der algo errado, ela vira ❌, e o quadro **Atividade** do figsom mostra o motivo e cada etapa: baixando, convertendo, enviando.
+O figsom reage ao seu `!criar` com ⏳ enquanto trabalha. Em alguns segundos a **figurinha com som** chega na conversa, com um ícone de áudio, e a reação vira ✅. Se der algo errado, ela vira ❌ e o figsom responde na própria conversa com o motivo (o quadro **Atividade** mostra também cada etapa: baixando, convertendo, enviando). Se você mandar vários pedidos seguidos, eles rodam um por vez e ficam com o ⏳ até chegar a vez.
+
+> **Figurinha com som ou comum?** O `!criar` decide pelo conteúdo: vídeo com som vira figurinha com som. **Imagem**, **GIF** e **vídeo sem som** viram figurinha comum (parada ou animada, sem o ícone de áudio). Pra fazer figurinha comum de um vídeo que tem som, use `!fig` no lugar de `!criar`.
 
 > A mensagem do comando fica na conversa. Se preferir que ela suma depois de enviar, ligue **Apagar o comando depois de enviar**, no rodapé do figsom.
 
@@ -102,7 +104,7 @@ Quem tocar na figurinha vê "Criado pelo APP figsom" e, embaixo, "github @winipa
 > [!IMPORTANT]
 > **Não encaminhe a figurinha**, porque encaminhar perde o som. Mande sempre pelo teclado de figurinhas.
 
-### Opções do `!criar`
+### Opções do `!criar` e do `!fig`
 
 | Comando | Resultado |
 |---|---|
@@ -110,6 +112,7 @@ Quem tocar na figurinha vê "Criado pelo APP figsom" e, embaixo, "github @winipa
 | `!criar ajustar` | Vídeo **inteiro** dentro do quadrado, com bordas transparentes |
 | `!criar 2-6` | Usa só do segundo **2** ao **6** |
 | `!criar 1,5-4 ajustar` | Dá pra combinar |
+| `!fig 2-6` | Igual ao `!criar`, mas sempre figurinha **comum** (sem som), mesmo de um vídeo com som |
 
 Mande `!ajuda` na conversa "Você" pra receber a lista de comandos no próprio WhatsApp.
 
@@ -122,10 +125,22 @@ O botão **Pasta de memes** (no rodapé) abre `Documentos/figsom/memes`. Coloque
 | `tome.mp4` | `!criar tome` |
 | `gato.gif` + `gato.mp3` | `!criar gato` (GIF com o som do mp3) |
 | `pronta.webp` + `pronta.ogg` | `!criar pronta` |
+| `foto.png` | `!criar foto` (figurinha comum, parada) |
+| `foto.png` + `foto.mp3` | `!criar foto` (figurinha parada com o som do mp3) |
+| `mudo.mp4` (sem som) | `!criar mudo` (figurinha comum, animada) |
 
-As opções também funcionam aqui: `!criar tome 3-7 ajustar`. `!memes` manda a lista dos memes da pasta.
+As opções também funcionam aqui: `!criar tome 3-7 ajustar`. `!memes` manda a lista dos memes que dá pra usar (um áudio sozinho não entra). Maiúsculas não importam, e `!criar tome.mp4` também vale.
 
-GIF e `.webp` não têm som: eles sempre precisam de um áudio com o mesmo nome. Use só o nome do arquivo no comando, sem pastas.
+Com áudio (o separado, ou o do próprio vídeo) sai figurinha **com som**; sem áudio nenhum, sai figurinha **comum**. Use só o nome do arquivo no comando, sem pastas. Nomes que pareçam trecho ou opção (`7-8`, `ajustar`) não dá pra chamar, então o `!salvar` troca por `video-7-8`.
+
+### Figurinha ou áudio recebido + meme
+
+Dois jeitos de misturar o que chegou no WhatsApp com um meme da pasta:
+
+| Responda com `!criar nome` | Resultado |
+|---|---|
+| uma **figurinha** | a figurinha ganha o **som** do meme `nome` (o trecho, como `2-6`, vale pro som) |
+| uma **mensagem de voz ou áudio** | vira o **vídeo (ou a imagem)** do meme `nome` com aquele áudio |
 
 ### Pausar, desligar e desconectar
 
@@ -199,8 +214,9 @@ O `!salvar` nunca apaga nada: se já existir um `gato`, ele salva como `gato-2` 
 | O figsom parou de apagar o `!som` | Na versão 1.1, a mensagem do comando fica e ganha um ✅. Pra voltar a apagar, ligue **Apagar o comando depois de enviar** no rodapé. |
 | A figurinha chegou sem som | Ela foi encaminhada. Mande pelo teclado de figurinhas. |
 | A figurinha cortou uma parte importante | Use `!criar ajustar`. |
-| A figurinha chegou parada, sem animar | Ela passou de ~1 MB, o limite pra animar. Isso acontece com vídeos com muito movimento ou detalhe. Veja o tamanho na Atividade (ex.: "1200 KB") e use um trecho menor, como `!criar 0-5`. |
-| "Esse vídeo não tem áudio" / "não tem som" | Ele não tem som (GIFs do WhatsApp e todo "GIF" do X nunca têm). Use outro vídeo, ou ponha o meme na pasta com um áudio de mesmo nome. |
+| A figurinha chegou parada, sem animar | Ela passou do limite pra animar (~1 MB na figurinha com som). Isso acontece com vídeos com muito movimento ou detalhe. Veja o tamanho na Atividade e use um trecho menor, como `!criar 0-5`. Na figurinha comum o figsom reduz sozinho (qualidade, quadros e duração) e, se não couber nos ~500 KB, responde com um aviso em vez de mandar. |
+| "Não foi possível reproduzir o som" na figurinha | Aconteceu com vídeos gravados no Android (o relógio do áudio vinha torto). Foi corrigido na 1.2: crie a figurinha de novo, as que já foram enviadas continuam sem som. |
+| "tem só áudio" / "Não achei som pra..." | O meme não tem imagem, ou você respondeu uma figurinha com um meme sem som. Ponha na pasta uma imagem, GIF ou vídeo com o mesmo nome (ou um vídeo com som, ou um áudio). |
 | "Não sobrou nada no trecho" | O trecho do `!criar 2-6` passa do fim do vídeo. Use segundos que existam no vídeo. |
 | "Não consegui baixar o vídeo" | O vídeo é antigo e saiu do servidor do WhatsApp. Mande ele de novo e responda com `!criar`. |
 | "Baixar de links (X e TikTok) está desligado" | Abra a aba **Memes** no figsom e ligue a chave. |

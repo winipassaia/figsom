@@ -18,7 +18,7 @@
   <img src="docs/img/conectado.png" width="760" alt="Janela do figsom conectado, com o guia de uso e o quadro de atividade">
 </p>
 
-Mande um vídeo na conversa com você mesmo, responda com `!criar`, e a figurinha volta com o áudio do próprio vídeo. Depois é só salvar e usar pelo teclado de figurinhas. Também dá pra criar direto de um link do **X** ou do **TikTok**, e mandar os memes da sua pasta pelo computador.
+Mande um vídeo na conversa com você mesmo, responda com `!criar`, e a figurinha volta com o áudio do próprio vídeo. Depois é só salvar e usar pelo teclado de figurinhas. Também dá pra fazer figurinha comum (sem som) de imagem, GIF ou vídeo sem som, criar direto de um link do **X** ou do **TikTok**, e mandar os memes da sua pasta pelo computador.
 
 > [!WARNING]
 > **Projeto não oficial, use por sua conta e risco.**
@@ -72,47 +72,64 @@ Um comando mandado com o figsom fechado é atendido quando ele abrir de novo.
 
 Todos na conversa **"Você"**:
 
-O **`!criar`** é um comando só, e pega o vídeo de onde fizer sentido:
+O **`!criar`** é um comando só, e **decide pelo conteúdo**:
 
-| Comando | De onde vem o vídeo |
+| O que ele recebe | O que sai |
 |---|---|
-| `!criar` respondendo um vídeo | do vídeo respondido |
+| Vídeo **com som** | Figurinha **com som** |
+| Imagem (png, jpg) | Figurinha comum, parada |
+| GIF ou vídeo **sem som** | Figurinha comum, animada |
+
+E pega a mídia de onde fizer sentido:
+
+| Comando | De onde vem |
+|---|---|
+| `!criar` respondendo uma imagem, GIF ou vídeo | da mídia respondida |
 | `!criar` respondendo uma mensagem com link | do post do X ou do TikTok desse link ([precisa ligar](#baixar-do-x-e-do-tiktok)) |
 | `!criar <link>` | do link colado no próprio comando (mesma coisa) |
-| `!criar nome` | de um meme da pasta de memes |
+| `!criar nome` | de um meme da pasta de memes (imagem, GIF ou vídeo, com ou sem som) |
+| `!criar nome` respondendo uma **figurinha** | a figurinha recebida ganha o **som** do meme `nome` |
+| `!criar nome` respondendo uma **mensagem de voz ou áudio** | vira o vídeo (ou a imagem) do meme `nome` com aquele áudio |
+
+O **`!fig`** aceita as mesmas fontes e opções do `!criar`, mas **sempre faz figurinha comum, sem som**, mesmo de um vídeo com som.
 
 Os outros comandos:
 
 | Comando | O que faz |
 |---|---|
 | `!salvar <link> [nome]` | Baixa o vídeo pra pasta de memes e responde com o nome salvo e como usar |
-| `!memes` | Lista os memes da pasta |
+| `!memes` | Lista os memes da pasta que dá pra usar (áudio sozinho não entra) |
 | `!ajuda` | Responde com a lista de comandos |
 
 O `!som` da versão 1.0 continua funcionando: `!som` é o mesmo que `!criar`, e `!som lista` é o mesmo que `!memes`.
 
-A mensagem do comando fica na conversa, com a reação ⏳ → ✅ ou ❌. Quem preferir que ela suma pode ligar **Apagar o comando depois de enviar**, no rodapé do app (no modo terminal, `apagarPedido: true` no `index.js`).
+A mensagem do comando fica na conversa, com a reação ⏳ → ✅ ou ❌. Se der erro, o figsom responde na própria conversa com o motivo. Os pedidos rodam **um por vez**: se você mandar vários seguidos, os outros ficam com o ⏳ até chegar a vez. A fila guarda até 5 pedidos, e um pedido que passe de 6 minutos deixa o próximo seguir. Quem preferir que a mensagem do comando suma pode ligar **Apagar o comando depois de enviar**, no rodapé do app (no modo terminal, `apagarPedido: true` no `index.js`).
 
-**Opções** (combináveis, em qualquer ordem, em todo `!criar`):
+**Opções** (combináveis, em qualquer ordem, em todo `!criar` e `!fig`):
 
 | Opção | Efeito |
 |---|---|
-| *(nenhuma)* | Figurinha quadrada cortando o **centro** do vídeo |
-| `ajustar` | Vídeo **inteiro** no quadrado, com bordas transparentes (`inteiro` também vale) |
-| `2-6` | Usa só do segundo 2 ao 6 (aceita `1,5-4`). Máximo de 10 s. |
+| *(nenhuma)* | Figurinha quadrada cortando o **centro** da mídia |
+| `ajustar` | Mídia **inteira** no quadrado, com bordas transparentes (`inteiro` também vale) |
+| `2-6` | Usa só do segundo 2 ao 6 (aceita `1,5-4`). Máximo de 10 s. Em imagem não faz nada. Respondendo uma mensagem de voz, vale pro áudio. |
 
 No `!salvar`, o trecho escolhe que parte do vídeo guardar (até 60 s). Sem trecho, ele guarda os primeiros 60 s.
 
-Exemplos: `!criar 2-6`, `!criar ajustar`, `!criar tome 3-7 ajustar`, `!criar https://x.com/fulano/status/123 0-5`, `!salvar https://www.tiktok.com/@fulano/video/123 danca`.
+Exemplos: `!criar 2-6`, `!criar ajustar`, `!fig 0-5` (de um vídeo com som, sem o som), `!criar tome 3-7 ajustar`, `!criar https://x.com/fulano/status/123 0-5`, `!salvar https://www.tiktok.com/@fulano/video/123 danca`.
 
 O link é reconhecido sozinho, com ou sem o `https://`. Se você escrever `x` ou `tiktok` antes dele (`!criar tiktok <link>`), o figsom ignora essa palavra.
 
-**Pasta de memes:** no app, use o botão *Pasta de memes* do rodapé ou o *Abrir pasta* da aba **Memes** (`Documentos/figsom/memes`). Para `!criar nome`, o figsom procura `nome.webp` ou um vídeo (`nome.mp4`, `.mov`, `.webm`, `.mkv`, `.gif`, `.avi`), e um áudio separado (`nome.mp3`, `.ogg`, `.opus`, `.m4a`, `.wav`, `.aac`, `.flac`). O áudio separado é opcional pra vídeos com som, mas obrigatório pra `.gif` e `.webp`, que não têm áudio. Use só o nome do arquivo, sem pastas.
+**Pasta de memes:** no app, use o botão *Pasta de memes* do rodapé ou o *Abrir pasta* da aba **Memes** (`Documentos/figsom/memes`). Para `!criar nome`, o figsom procura (sem diferenciar maiúsculas, e `!criar gato.mp4` também vale):
 
-Limites: vídeos de até 100 MB, e no máximo 10 s viram figurinha.
+- uma **imagem** (`nome.png`, `.jpg`, `.jpeg`), um **vídeo ou GIF** (`nome.mp4`, `.mov`, `.webm`, `.mkv`, `.gif`, `.avi`) ou uma **figurinha pronta** (`nome.webp`);
+- um **áudio** separado, opcional (`nome.mp3`, `.ogg`, `.opus`, `.m4a`, `.wav`, `.aac`, `.flac`).
+
+Com áudio (o separado, ou o do próprio vídeo), sai figurinha **com som**. Sem áudio nenhum, sai figurinha **comum**. Use só o nome do arquivo, sem pastas. Um nome que pareça trecho ou opção (`7-8`, `ajustar`) não dá pra chamar: ao salvar por link, o figsom troca por `video-7-8`.
+
+Limites do que você responde: vídeo de até 100 MB, áudio até 16 MB, imagem até 15 MB e figurinha até 1 MB. No máximo 10 s viram figurinha.
 
 > [!TIP]
-> **Figurinha parada (sem animar)?** O WhatsApp só anima figurinhas de até ~1 MB. O figsom reduz a qualidade pra caber, mas um vídeo com muito movimento ou detalhe pode passar disso mesmo assim. O tamanho aparece na mensagem de envio, por exemplo "(354 KB, 6s)". Se passar de ~1000 KB, use um trecho menor, como `!criar 0-5`. As figurinhas oficiais costumam ter de 3 a 5 s.
+> **Tamanho máximo.** Figurinha comum: **parada até ~100 KB**, **animada até ~500 KB** (512x512). O figsom reduz a qualidade, depois os quadros por segundo e depois a duração até caber, e se mesmo assim não couber ele avisa em vez de mandar. Figurinha **com som**: o WhatsApp só anima até ~1 MB. O tamanho aparece na mensagem de envio, por exemplo "(354 KB, 6s)". Se passar do limite, use um trecho menor, como `!criar 0-5`. As figurinhas oficiais costumam ter de 3 a 5 s.
 
 ## Aba Memes (no computador)
 
@@ -133,7 +150,7 @@ O `!criar <link>`, o `!salvar` e o *Baixar vídeo* usam o **[yt-dlp](https://git
 
 **Links aceitos:** posts públicos com vídeo do **X** (`x.com`, `twitter.com`) e do **TikTok** (`tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`). **YouTube não é suportado**, nem outros sites.
 
-**Limites:** até 720p e 100 MB. O `!criar <link>` baixa só os segundos que vão virar figurinha (os 10 primeiros, ou o trecho que você pedir). O `!salvar` guarda até 60 s. Posts privados, com restrição de idade ou que pedem login não funcionam: o figsom não entra na sua conta do X nem do TikTok. Todo "GIF" do X é um vídeo **sem som**: guarde com `!salvar` e ponha na pasta um áudio com o mesmo nome.
+**Limites:** até 720p e 100 MB. O `!criar <link>` baixa só os segundos que vão virar figurinha (os 10 primeiros, ou o trecho que você pedir). O `!salvar` guarda até 60 s. Posts privados, com restrição de idade ou que pedem login não funcionam: o figsom não entra na sua conta do X nem do TikTok. Todo "GIF" do X é um vídeo **sem som**: o `!criar <link>` faz dele uma figurinha comum animada. Pra ter som, guarde com `!salvar` e ponha na pasta um áudio com o mesmo nome.
 
 > [!CAUTION]
 > **Baixar vídeos pode violar os termos de uso do X e do TikTok e os direitos autorais de quem fez o vídeo.** Use só pra uso pessoal, com conteúdo que você pode usar. O figsom não hospeda nem distribui nenhum vídeo: ele só baixa, no seu computador, o que você pedir.
@@ -215,7 +232,7 @@ Prefira esse caminho a criar a release pelo site: assim ela só aparece quando o
 - [x] Aba Memes: baixar por link e biblioteca com **Criar e enviar**
 - [x] `!memes` e `!ajuda`
 - [ ] Áudio por link (ex.: MyInstants)
-- [ ] Imagem/GIF + áudio respondendo mensagens
+- [x] Figurinha comum de imagem, GIF e vídeo sem som (`!criar`, `!fig`), e figurinha ou áudio recebido + meme (`!criar nome`)
 - [ ] Editor com prévia dentro do app
 
 ## Créditos

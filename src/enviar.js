@@ -9,6 +9,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { decodeRaw, extrairFigSom } from './raw.js'
+import { validarOggOpus } from './ogg.js'
 
 const run = promisify(execFile)
 let FFMPEG = 'ffmpeg'
@@ -16,8 +17,9 @@ export function definirFfmpeg(caminho) {
   if (caminho) FFMPEG = caminho
 }
 export const SOM = Symbol('figSom')
-const LIMITE_SEG = 10 // maior duração vista nas figurinhas oficiais
-const LIMITE_WEBP = 1_000_000 // as oficiais chegaram a ~950 KB
+export const LIMITE_SEG = 10 // maior duração vista nas figurinhas oficiais
+export const LIMITE_WEBP = 1_000_000 // as oficiais chegaram a ~950 KB
+export const PRAZO_UPLOAD_MS = 120_000 // um envio travado não pode prender a fila
 const LIMITE_TEMPO_MS = 120_000 // uma conversão nunca deveria passar disso
 
 // Erro com mensagem já pronta pra mostrar ao usuário (sem caminhos nem saída crua do ffmpeg)
@@ -28,11 +30,17 @@ export class ErroFigsom extends Error {
   }
 }
 
-// Tira caminhos do computador (que mostram o nome do usuário) de mensagens de erro
+// Tira caminhos do computador de mensagens de erro (elas vão pra conversa no WhatsApp): a pasta do
+// usuário vira "~" e qualquer outro caminho absoluto (D:\..., \\servidor\..., /mnt/...) fica só com o
+// nome do arquivo.
 export function limparCaminhos(texto) {
   return String(texto ?? '')
+    .replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\n"':]+(?=[\\/])/gi, '~') // nome de usuário com espaço
     .replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"']+/gi, '~')
     .replace(/\/(?:home|Users)\/[^/\s"']+/g, '~')
+    .replace(/(?<![A-Za-z])[A-Za-z]:[\\/]+(?:[^\\/\n"'<>|:*?]+[\\/]+)*/g, '')
+    .replace(/(^|[\s"'(=])\\\\(?:[^\\/\n"'<>|:*?]+[\\/]+)+/g, '$1')
+    .replace(/(^|[\s"'(=])\/(?:[^/\n"'<>|:*?]+\/)+/g, '$1')
 }
 
 // ---------- gancho no encode: escreve o campo 134 que o Baileys não conhece ----------
@@ -108,17 +116,35 @@ export function duracaoOgg(buf) {
   return Math.max(1, Math.round(segundosOgg(buf)))
 }
 
-const ehWebp = (buf) => buf.length > 64 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP'
+export const ehWebp = (buf) => buf.length > 64 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP'
 
-function webpInfo(buf) {
-  const animada = buf.includes(Buffer.from('ANIM'))
-  let w = 512, h = 512
-  const vp8x = buf.indexOf('VP8X')
-  if (vp8x >= 0) {
-    w = 1 + buf.readUIntLE(vp8x + 12, 3)
-    h = 1 + buf.readUIntLE(vp8x + 15, 3)
+// Lê a lista de blocos (e não procura o texto "ANIM" no arquivo: ele pode aparecer no meio dos dados)
+export function webpInfo(buf) {
+  const blocos = lerBlocos(buf) ?? []
+  const vp8x = blocos.find((b) => b.tipo === 'VP8X' && b.dados.length >= 10)?.dados
+  return {
+    animada: !!(vp8x && vp8x[0] & 0x02) || blocos.some((b) => b.tipo === 'ANMF'),
+    w: vp8x ? 1 + vp8x.readUIntLE(4, 3) : 512,
+    h: vp8x ? 1 + vp8x.readUIntLE(7, 3) : 512,
   }
-  return { animada, w, h }
+}
+
+// O ffmpeg grava cada quadro do WebP animado como "misturar com o anterior": numa figurinha com
+// transparência (GIF, "ajustar") o quadro anterior aparece por trás. Marca "não misturar" (bit 0x02)
+// nos quadros que ocupam a tela inteira.
+export function semMistura(webp) {
+  if (!ehWebp(webp)) return webp
+  const copia = Buffer.from(webp)
+  const blocos = lerBlocos(copia)
+  const tela = blocos?.find((b) => b.tipo === 'VP8X')?.dados
+  if (!tela) return webp
+  for (const { tipo, dados } of blocos) {
+    if (tipo !== 'ANMF' || dados.length < 16) continue
+    const inteiro = dados.readUIntLE(0, 3) === 0 && dados.readUIntLE(3, 3) === 0 &&
+      dados.readUIntLE(6, 3) === tela.readUIntLE(4, 3) && dados.readUIntLE(9, 3) === tela.readUIntLE(7, 3)
+    if (inteiro) dados[15] |= 0x02
+  }
+  return copia
 }
 
 // Pasta temporária própria (nome imprevisível), sempre apagada no fim
@@ -131,7 +157,7 @@ export async function comPastaTemp(fn) {
   }
 }
 
-async function ffmpeg(args) {
+export async function ffmpeg(args) {
   try {
     await run(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
       maxBuffer: 1 << 26,
@@ -152,12 +178,12 @@ async function ffmpeg(args) {
 
 // Entrada pro ffmpeg: só arquivos locais (nada de http, playlists apontando pra fora etc.)
 // e, quando informado, o formato forçado (ex.: 'mov' pros vídeos baixados do WhatsApp).
-function argsEntrada(entrada, formato) {
+export function argsEntrada(entrada, formato) {
   return ['-protocol_whitelist', 'file', ...(formato ? ['-f', formato] : []), '-i', entrada]
 }
 
 // Trecho do vídeo: { inicio, fim } em segundos (opcional). Sempre limitado a LIMITE_SEG.
-function argsTrecho({ inicio, fim } = {}) {
+export function argsTrecho({ inicio, fim } = {}) {
   const ini = inicio > 0 ? inicio : 0
   if (fim != null && !(fim > ini)) {
     throw new ErroFigsom('trecho', `Trecho inválido: o fim (${fim}s) precisa vir depois do início (${ini}s). Exemplo: !criar 2-6`)
@@ -175,12 +201,12 @@ const FILTRO = {
   ajustar: 'fps=15,scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
 }
 
-const foraDoVideo = ({ inicio, fim } = {}, oque) =>
+export const foraDoVideo = ({ inicio, fim } = {}, oque) =>
   fim != null
     ? `Não sobrou nada no trecho ${inicio || 0}-${fim}s. Ele passa do fim do vídeo?`
     : `Não consegui gerar ${oque} a partir desse arquivo.`
 
-export async function paraWebp(entrada, { modo = 'cortar', formato, ...trecho } = {}) {
+export async function paraWebp(entrada, { modo = 'cortar', formato, limite = LIMITE_WEBP, ...trecho } = {}) {
   const argsT = argsTrecho(trecho)
   return comPastaTemp(async (dir) => {
     const saida = path.join(dir, 'fig.webp')
@@ -199,10 +225,10 @@ export async function paraWebp(entrada, { modo = 'cortar', formato, ...trecho } 
       }
       buf = await fs.readFile(saida).catch(() => Buffer.alloc(0))
       if (!ehWebp(buf)) throw new ErroFigsom('vazio', foraDoVideo(trecho, 'a figurinha'))
-      if (buf.length <= LIMITE_WEBP) return buf
-      console.log(`   webp com ${(buf.length / 1024) | 0} KB, reduzindo qualidade...`)
+      if (buf.length <= limite) return semMistura(buf)
     }
-    return buf
+    // nem na menor qualidade coube: melhor avisar do que mandar uma figurinha que o WhatsApp pode recusar
+    throw new ErroFigsom('grande', `A figurinha ficou com ${(buf.length / 1024) | 0} KB, mais que o limite de ${(limite / 1000) | 0} KB, mesmo na menor qualidade. Use um trecho menor (ex.: 2-6) ou tire o "ajustar".`)
   })
 }
 
@@ -211,7 +237,11 @@ export async function paraOgg(entrada, { formato, ...trecho } = {}) {
   return comPastaTemp(async (dir) => {
     const saida = path.join(dir, 'som.ogg')
     try {
-      await ffmpeg([...argsT, ...argsEntrada(entrada, formato), '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64k', saida])
+      // asetpts=N/SR/TB: o tempo do áudio é contado pelas amostras, não pelo relógio do arquivo de origem.
+      // Vídeos gravados no Android trazem quadros AAC de 1023 amostras (relógio em microssegundos) e o
+      // granule do OGG sai 47999 pra 48000 amostras: leitores estritos (RFC 7845, 4.5) recusam e o
+      // WhatsApp mostra "Não foi possível reproduzir o som".
+      await ffmpeg([...argsT, ...argsEntrada(entrada, formato), '-vn', '-af', 'asetpts=N/SR/TB', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64k', saida])
     } catch (e) {
       if (e.codigo === 'sem-stream') {
         throw new ErroFigsom('sem-audio', 'Esse vídeo não tem áudio. Use um vídeo com som, ou ponha na pasta de memes um áudio com o mesmo nome do arquivo.')
@@ -220,6 +250,9 @@ export async function paraOgg(entrada, { formato, ...trecho } = {}) {
     }
     const buf = await fs.readFile(saida).catch(() => Buffer.alloc(0))
     if (segundosOgg(buf) < 0.05) throw new ErroFigsom('vazio', foraDoVideo(trecho, 'o áudio'))
+    // rede de segurança: uma origem nova que escape da regra vira erro claro, não uma figurinha muda
+    const { ok, problemas } = validarOggOpus(buf)
+    if (!ok) throw new ErroFigsom('ogg', `O áudio saiu num formato que o WhatsApp não toca (${problemas[0]}).`)
     return buf
   })
 }
@@ -248,10 +281,10 @@ export async function gerarMiniatura(entrada) {
 }
 
 // O que tem dentro do arquivo (lendo o cabeçalho que o ffmpeg mostra): { video, audio, duracao }
-export async function inspecionar(entrada) {
+export async function inspecionar(entrada, formato) {
   let stderr = ''
   try {
-    await run(FFMPEG, ['-hide_banner', ...argsEntrada(entrada)], { windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' })
+    await run(FFMPEG, ['-hide_banner', ...argsEntrada(entrada, formato)], { windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' })
   } catch (e) {
     if (e.code === 'ENOENT') throw new ErroFigsom('ffmpeg-ausente', 'ffmpeg não encontrado.')
     stderr = String(e.stderr || '') // sem arquivo de saída o ffmpeg sempre "falha": o que interessa é o stderr
@@ -372,7 +405,7 @@ export async function enviarFigSom(sock, jid, webpOriginal, ogg, logger) {
   const webp = comAssinatura(webpOriginal) // "Criado pelo APP figsom" / "github @winipassaia"
   const { animada, w, h } = webpInfo(webp)
   const seconds = duracaoOgg(ogg)
-  const up = { upload: sock.waUploadToServer, logger }
+  const up = { upload: sock.waUploadToServer, logger, mediaUploadTimeoutMs: PRAZO_UPLOAD_MS }
 
   const { stickerMessage } = await prepareWAMessageMedia(
     { sticker: webp, mimetype: 'image/webp', isAnimated: animada, width: w, height: h },

@@ -114,3 +114,28 @@ test('a resposta do !ajuda não é lida como comando (o figsom recebe a própria
   assert.match(textoAjuda({ links: true }), /!salvar <link> nome/)
   assert.match(textoAjuda({ links: true }), /!criar <link>/)
 })
+
+test('!fig: igual ao !criar (resposta, link, nome, ajustar, trecho), mas marcado como figurinha comum', () => {
+  assert.deepEqual(ler('!fig'), { comando: 'criar', palavra: 'fig', semSom: true, opcoes: { modo: 'cortar' } })
+  assert.deepEqual(ler('!FIG 2-6 ajustar').opcoes, { modo: 'ajustar', inicio: 2, fim: 6 })
+  assert.equal(ler('!fig gato bravo').nome, 'gato bravo')
+  assert.equal(ler(`!fig ${X} 1-4`).link, X)
+  assert.equal(ler('!fig').semSom, true)
+  assert.equal(ler('!fig 6-2').semSom, true)
+  assert.match(ler('!fig 6-2').erro, /!fig 2-6/)
+  // !criar e !som não são "sem som": o figsom decide pelo conteúdo
+  assert.equal(ler('!criar').semSom, undefined)
+  assert.equal(ler('!som gato').semSom, undefined)
+  // só a palavra inteira vale
+  for (const t of ['!figurinha', '!figa', '!fig2']) assert.equal(ler(t), null, t)
+})
+
+test('!ajuda explica o !fig e o que o !criar aceita agora, sem começar com "!"', () => {
+  const t = textoAjuda({ links: true })
+  assert.match(t, /\*!fig\*/)
+  assert.match(t, /imagem, GIF e vídeo sem som viram figurinha comum/)
+  assert.match(t, /figurinha que você responde com !criar nome/)
+  assert.match(t, /mensagem de voz ou áudio que você responde com !criar nome/)
+  assert.ok(!t.startsWith('!'))
+  for (const linha of t.split('\n')) assert.ok(!/^!/.test(linha), linha)
+})

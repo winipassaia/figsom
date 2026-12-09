@@ -17,6 +17,7 @@ import makeWASocket, {
   jidNormalizedUser,
   useMultiFileAuthState,
   downloadContentFromMessage,
+  normalizeMessageContent,
 } from 'baileys'
 import pino from 'pino'
 import { EventEmitter } from 'node:events'
@@ -29,19 +30,32 @@ import { instalarGancho } from './raw.js'
 import { dissecar } from './captura.js'
 import {
   instalarGanchoEncode, conferirFormato, enviarFigSom, paraWebp, paraOgg, definirFfmpeg, inspecionar,
-  comPastaTemp, ErroFigsom, limparCaminhos,
+  comPastaTemp, ErroFigsom, limparCaminhos, ehWebp, LIMITE_WEBP,
 } from './enviar.js'
 import { interpretarComando, textoAjuda, acharLink } from './comandos.js'
-import { VIDEO, AUDIO, nomeSeguro, acharArquivo, listarBiblioteca, higienizarNome, nomeDoTitulo, nomeLivre } from './memes.js'
+import { VIDEO, AUDIO, IMAGEM, nomeSeguro, separarExtensao, nomeAmbiguo, acharArquivo, listarBiblioteca, higienizarNome, nomeDoTitulo, nomeLivre } from './memes.js'
+import { paraFigurinhaParada, paraFigurinhaAnimada, enviarFigurinha } from './figurinha.js'
 import { ComponenteYtDlp, validarLink, baixarComYtDlp, acharNoPath, NOME_SITE } from './baixar.js'
 import { decidirQueda, estadoInicial, significado, limparSessoesSinal, EscolhaVersao } from './conexao.js'
 import { RegistroConexao } from './registro.js'
 
-const LIMITE_VIDEO = 100 * 1024 * 1024 // 100 MB: só os 10 primeiros segundos são usados mesmo
+const MB = 1024 * 1024
+// mídia respondida no WhatsApp, por tipo (do vídeo só os 10 primeiros segundos são usados mesmo)
+const LIMITE_MIDIA = { video: 100 * MB, image: 15 * MB, audio: 16 * MB, sticker: LIMITE_WEBP }
+const LIMITE_PIXELS = 40_000_000 // imagem maior que isso (ex.: 8000x5000) pesa demais pra converter
+const PRAZO_DOWNLOAD_MS = 120_000
+const PRAZO_TAREFA_MS = 6 * 60_000 // um pedido travado não pode prender a fila pra sempre
+const MAX_NA_FILA = 5 // contando o que está rodando
 const LIMITE_SEG = 10 // a figurinha usa no máximo 10 s
 const LIMITE_SALVAR_SEG = 60 // o !salvar guarda até 60 s do vídeo
 const ESPERA_LOGOUT_MS = 8000
 const GUARDAR_ENVIADAS_MS = 60 * 60 * 1000 // pra reenviar se algum aparelho pedir (retry)
+
+// OGG do áudio do arquivo, ou null se ele não tem áudio (aí vira figurinha comum)
+const oggOuNada = (entrada, opcoes) => paraOgg(entrada, opcoes).catch((e) => {
+  if (e.codigo === 'sem-audio') return null
+  throw e
+})
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms))
 const comPrazo = (promessa, ms) => Promise.race([promessa, espera(ms).then(() => { throw new Error('tempo esgotado') })])
@@ -476,38 +490,106 @@ export class FigsomBot extends EventEmitter {
   }
 
   // ---------- memes ----------
-  async carregarMeme(nome, opcoes) {
+  // Acha os arquivos do meme "nome", sem diferenciar maiúsculas e aceitando a extensão ("Gato", "gato.mp4").
+  // Só entra nome de arquivo: nada de pastas (nomeSeguro).
+  async localizarMeme(nome) {
     if (!nomeSeguro(nome)) throw new ErroFigsom('nome', `Nome inválido: "${nome}". Use só o nome do arquivo que está na pasta de memes, sem pastas.`)
-    const webpPronto = await acharArquivo(this.memesDir, nome, ['.webp'])
-    const video = await acharArquivo(this.memesDir, nome, VIDEO)
-    const audio = await acharArquivo(this.memesDir, nome, AUDIO)
-    if (!webpPronto && !video) throw new ErroFigsom('meme', `Não achei "${nome}" na pasta de memes (vídeo ${VIDEO.join(' ')} ou .webp). Mande "!memes" pra ver a lista.`)
-    const fonteAudio = audio || video
-    if (!fonteAudio) throw new ErroFigsom('meme', `Não achei áudio pra "${nome}" (${AUDIO.join(' ')}).`)
+    const { base, ext } = separarExtensao(nome)
+    const categoria = !ext ? null : AUDIO.includes(ext) ? 'audio' : ext === '.webp' ? 'webp' : IMAGEM.includes(ext) ? 'imagem' : 'video'
+    const procurar = (tipo, lista) => {
+      if (categoria === tipo) return acharArquivo(this.memesDir, base, [ext]) // a extensão digitada manda
+      if (categoria && categoria !== 'audio' && tipo !== 'audio') return null // pediu um arquivo de imagem: ignora os outros
+      return acharArquivo(this.memesDir, base, lista)
+    }
+    return {
+      base,
+      webp: await procurar('webp', ['.webp']),
+      video: await procurar('video', VIDEO),
+      imagem: await procurar('imagem', IMAGEM),
+      audio: await procurar('audio', AUDIO),
+    }
+  }
+
+  // Prepara um meme pro envio. Devolve { webp, ogg }: com ogg é figurinha com som; sem ogg, figurinha comum.
+  //   semSom       força figurinha comum (!fig)
+  //   figurinha    Buffer de uma figurinha recebida: ela é a imagem e o meme só empresta o som
+  //   audioExterno caminho de um áudio recebido: ele é o som e o meme só empresta a imagem (o trecho vale pro áudio)
+  async carregarMeme(nome, opcoes = {}, { semSom = false, figurinha, audioExterno } = {}) {
+    const m = await this.localizarMeme(nome)
+    const fonteAudio = m.audio || m.video
+    if (figurinha) {
+      if (!fonteAudio) throw new ErroFigsom('meme', `Não achei som pra "${nome}": preciso de um vídeo ou um áudio com esse nome na pasta de memes. Mande "!memes" pra ver a lista.`)
+    } else if (!m.webp && !m.video && !m.imagem) {
+      throw new ErroFigsom('meme', m.audio
+        ? `"${nome}" tem só áudio na pasta de memes. Pra virar figurinha precisa de uma imagem, GIF ou vídeo com o mesmo nome.`
+        : `Não achei "${nome}" na pasta de memes (imagem, GIF, vídeo ou .webp). Mande "!memes" pra ver a lista.`)
+    }
+    if (!semSom && (figurinha || audioExterno || m.audio)) this.exigirFormato()
     this.log('⚙️  Convertendo...')
-    const ogg = await paraOgg(fonteAudio, opcoes)
-    const webp = webpPronto ? await fs.readFile(webpPronto) : await paraWebp(video, opcoes)
-    return { webp, ogg }
+
+    // som: vem do áudio recebido, do áudio da pasta ou do próprio vídeo. Sem nada disso, a figurinha é comum.
+    let ogg = null
+    if (!semSom) {
+      if (audioExterno) ogg = await paraOgg(audioExterno, { inicio: opcoes.inicio, fim: opcoes.fim })
+      else if (m.audio) ogg = await paraOgg(m.audio, opcoes)
+      else if (m.video) {
+        ogg = await oggOuNada(m.video, opcoes)
+        if (!ogg && figurinha) throw new ErroFigsom('meme', `O vídeo "${nome}" não tem som. Ponha na pasta de memes um áudio com o mesmo nome.`)
+      }
+    }
+
+    // imagem
+    const visual = audioExterno ? { modo: opcoes.modo } : opcoes
+    let webp
+    if (figurinha) webp = figurinha
+    else if (m.webp) webp = await fs.readFile(m.webp)
+    else if (m.video) webp = ogg ? await paraWebp(m.video, visual) : await paraFigurinhaAnimada(m.video, visual)
+    else webp = await paraFigurinhaParada(m.imagem, visual)
+    return { webp, ogg: ogg || undefined }
   }
 
+  // Memes que dá pra usar (imagem, GIF, vídeo ou figurinha pronta); áudio sozinho não vira figurinha
   async listarMemes() {
-    return (await listarBiblioteca(this.memesDir)).map((i) => i.nome).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    const usaveis = (await listarBiblioteca(this.memesDir)).filter((i) => i.usavel)
+    // "7-8" ou "ajustar" (postos à mão) seriam lidos como trecho ou opção: vão com a extensão, que a busca aceita
+    const nomes = await Promise.all(usaveis.map(async ({ nome }) => {
+      if (!nomeAmbiguo(nome)) return nome
+      const m = await this.localizarMeme(nome)
+      return path.basename(m.webp || m.video || m.imagem)
+    }))
+    return nomes.sort((a, b) => a.localeCompare(b, 'pt-BR'))
   }
 
-  // Baixa a mídia direto pro disco (não pra memória), parando se passar do limite
-  async baixarVideo(midia, destino) {
+  // Baixa a mídia direto pro disco (não pra memória), parando se passar do limite.
+  // tipo: 'video' | 'image' | 'sticker' | 'audio' (os nomes do downloadContentFromMessage)
+  async baixarMidia(midia, destino, tipo = 'video') {
+    const nome = { video: 'vídeo', image: 'imagem', sticker: 'figurinha', audio: 'áudio' }[tipo] || 'arquivo'
     const tamanho = Number(midia.fileLength || 0)
-    const mb = (n) => Math.ceil(n / 1024 / 1024)
-    const grande = () => new ErroFigsom('grande', `Esse vídeo é grande demais (${mb(tamanho)} MB). O limite é ${mb(LIMITE_VIDEO)} MB.`)
-    if (tamanho > LIMITE_VIDEO) throw grande()
     let total = 0
+    const mb = (n) => Math.ceil(n / 1024 / 1024)
+    const limite = LIMITE_MIDIA[tipo] ?? LIMITE_MIDIA.video
+    const grande = () => new ErroFigsom('grande', `Esse ${nome} é grande demais (${mb(Math.max(tamanho, total))} MB). O limite é ${mb(limite)} MB.`)
+    if (tamanho > limite) throw grande()
+    const { width, height } = midia
+    if (Number(width || 0) * Number(height || 0) > LIMITE_PIXELS) {
+      throw new ErroFigsom('grande', `Esse ${nome} tem resolução grande demais (${width}x${height}). Mande uma versão menor.`)
+    }
     const contador = new Transform({
       transform(parte, _enc, cb) {
         total += parte.length
-        cb(total > LIMITE_VIDEO ? grande() : null, parte)
+        cb(total > limite ? grande() : null, parte)
       },
     })
-    await pipeline(await downloadContentFromMessage(midia, 'video'), contador, createWriteStream(destino))
+    // o fetch do Baileys não aceita sinal de cancelamento: o prazo vale pra abrir a conexão e pra receber
+    const sinal = AbortSignal.timeout(PRAZO_DOWNLOAD_MS)
+    const venceu = new Promise((_, falhar) => sinal.addEventListener('abort', () => falhar(sinal.reason), { once: true }))
+    try {
+      const origem = await Promise.race([downloadContentFromMessage(midia, tipo), venceu])
+      await pipeline(origem, contador, createWriteStream(destino), { signal: sinal })
+    } catch (e) {
+      if (sinal.aborted) throw new ErroFigsom('tempo', 'O download demorou demais e foi cancelado. Tente de novo.')
+      throw e
+    }
   }
 
   // ---------- baixar de links (X e TikTok) ----------
@@ -554,26 +636,24 @@ export class FigsomBot extends EventEmitter {
     })
   }
 
-  async criarDoLink(link, opcoes = {}) {
+  // Baixa o vídeo do link e converte: figurinha com som se ele tiver som, comum se não tiver (ou com semSom)
+  async criarDoLink(link, opcoes = {}, { semSom = false } = {}) {
     let webp, ogg
     await comPastaTemp(async (dir) => {
       const { arquivo } = await this.baixarDoLink(link, opcoes, dir, LIMITE_SEG)
-      this.log('⚙️  Convertendo vídeo em figurinha + áudio...')
+      this.log('⚙️  Convertendo...')
       const conv = { modo: opcoes.modo } // o trecho já foi aplicado no download
       try {
-        ogg = await paraOgg(arquivo, conv)
-        webp = await paraWebp(arquivo, conv)
+        ogg = semSom ? null : await oggOuNada(arquivo, conv) // "GIF" do X é um vídeo sem áudio: vira figurinha comum
+        webp = ogg ? await paraWebp(arquivo, conv) : await paraFigurinhaAnimada(arquivo, conv)
       } catch (e) {
-        if (e.codigo === 'sem-audio') {
-          throw new ErroFigsom('sem-audio', 'Esse vídeo não tem som (todo "GIF" do X é um vídeo sem áudio). Dá pra guardar ele com "!salvar" e pôr na pasta de memes um áudio com o mesmo nome.')
-        }
         if (e.codigo === 'vazio' && opcoes.fim != null) {
           throw new ErroFigsom('vazio', `Não sobrou nada no trecho ${opcoes.inicio || 0}-${opcoes.fim}s. Ele passa do fim do vídeo?`)
         }
         throw e
       }
     })
-    return { webp, ogg }
+    return { webp, ogg: ogg || undefined }
   }
 
   // Baixa (até 60 s) pra pasta de memes. Nome: o pedido, ou o título do post; nunca sobrescreve.
@@ -611,28 +691,90 @@ export class FigsomBot extends EventEmitter {
     this.enviadas.set(id, { mensagem, quando: agora })
   }
 
+  exigirFormato() {
+    if (this.problemaFormato) throw new ErroFigsom('formato', `Envio da figurinha com som desligado: ${this.problemaFormato}. Atualize o figsom.`)
+  }
+
+  // Com ogg: figurinha com som. Sem ogg: figurinha comum.
   async enviarParaMim(sock, jid, webp, ogg) {
+    if (!ogg) {
+      this.log('⬆️  Enviando...')
+      const r = await enviarFigurinha(sock, jid, webp)
+      if (r.messageId && r.mensagem) this.lembrarEnviada(r.messageId, r.mensagem)
+      this.log(`✅ Figurinha ${r.animada ? 'animada' : 'parada'} enviada (sem som)! (${r.kb} KB) Toque nela e salve nas figurinhas.`, 'ok')
+      return
+    }
+    this.exigirFormato()
     this.log('⬆️  Enviando...')
     const r = await enviarFigSom(sock, jid, webp, ogg, this.logger)
     this.lembrarEnviada(r.messageId, r.mensagem)
     this.log(`✅ Figurinha com som enviada! (${r.kb} KB, ${r.seconds}s) Toque nela e salve nas figurinhas.`, 'ok')
   }
 
-  // Botão "Criar e enviar" do app: meme da pasta → figurinha na conversa "Você"
-  async enviarDoPC(nome, opcoes = {}) {
-    const sock = this.sock
-    if (this.status !== 'conectado' || !sock) throw new ErroFigsom('desconectado', 'Conecte o WhatsApp antes de enviar.')
-    const jid = this.destinoProprio(sock)
-    if (!jid) throw new ErroFigsom('destino', 'Não consegui achar a conversa com você mesmo. Mande qualquer mensagem nela e tente de novo.')
-    this.log(`🎬 Pedido do computador: ${this.descrever(nome, opcoes)}`)
+  // Fila simples: os pedidos (do WhatsApp e do botão do computador) rodam um por vez.
+  // Vários "!criar <link>" seguidos disparariam vários ffmpeg e yt-dlp juntos e travariam um PC fraco.
+  async naFila(tarefa) {
+    this.naFilaN ??= 0 // (criados aqui pra não mexer no construtor)
+    if (this.naFilaN >= MAX_NA_FILA) throw new ErroFigsom('fila', `A fila está cheia (${MAX_NA_FILA} pedidos). Espere um pouco e mande de novo.`)
+    const anterior = this.fila ?? Promise.resolve()
+    let liberar
+    this.fila = new Promise((r) => { liberar = r })
+    if (this.naFilaN > 0) this.log(`⏳ Na fila: ${this.naFilaN} pedido(s) na frente.`)
+    this.naFilaN++
+    let relogio
     try {
-      if (this.problemaFormato) throw new ErroFigsom('formato', `Envio desligado: ${this.problemaFormato}. Atualize o figsom.`)
-      const { webp, ogg } = await this.carregarMeme(nome, opcoes)
-      await this.enviarParaMim(sock, jid, webp, ogg)
-    } catch (e) {
-      this.log(`✖ ${this.mensagemDeErro(e)}`, 'erro')
-      throw e
+      await anterior
+      // o prazo começa quando chega a vez; vencido, a fila anda (a tarefa antiga fica por conta própria)
+      const prazo = new Promise((_, falhar) => {
+        relogio = setTimeout(() => falhar(new ErroFigsom('tempo', 'Esse pedido demorou demais e a fila andou sem ele. Se a figurinha não chegar, mande de novo.')), this.prazoTarefaMs ?? PRAZO_TAREFA_MS)
+      })
+      return await Promise.race([tarefa(), prazo])
+    } finally {
+      clearTimeout(relogio)
+      this.naFilaN--
+      liberar()
     }
+  }
+
+  // Pedido vindo do WhatsApp: roda na fila, com o socket de agora (o do comando pode ter caído na espera).
+  // Devolve true/false (deu certo ou não), ou null se a conexão caiu antes da vez dele.
+  async pedirNaFila(sock, jid, tarefa) {
+    try {
+      return await this.naFila(() => {
+        if (this.status !== 'conectado' || !this.sock) {
+          this.log('✖ A conexão caiu antes da vez desse pedido. Mande de novo quando o WhatsApp voltar.', 'erro')
+          return null
+        }
+        return tarefa(this.sock)
+      })
+    } catch (e) {
+      const texto = this.mensagemDeErro(e) // fila cheia ou prazo vencido
+      this.log(`✖ ${texto}`, 'erro')
+      await this.responder(this.sock || sock, jid, `⚠️ ${texto}`)
+      return false
+    }
+  }
+
+  // Botão "Criar e enviar" do app: meme da pasta → figurinha na conversa "Você"
+  // (com som se o meme tiver som, comum se não tiver)
+  async enviarDoPC(nome, opcoes = {}) {
+    const conectado = () => {
+      if (this.status !== 'conectado' || !this.sock) throw new ErroFigsom('desconectado', 'Conecte o WhatsApp antes de enviar.')
+      return this.sock
+    }
+    if (!this.destinoProprio(conectado())) throw new ErroFigsom('destino', 'Não consegui achar a conversa com você mesmo. Mande qualquer mensagem nela e tente de novo.')
+    return this.naFila(async () => {
+      this.log(`🎬 Pedido do computador: ${this.descrever(nome, opcoes)}`)
+      try {
+        conectado() // a conexão pode ter caído enquanto o pedido esperava
+        const { webp, ogg } = await this.carregarMeme(nome, opcoes)
+        const sock = conectado()
+        await this.enviarParaMim(sock, this.destinoProprio(sock), webp, ogg)
+      } catch (e) {
+        this.log(`✖ ${this.mensagemDeErro(e)}`, 'erro')
+        throw e
+      }
+    })
   }
 
   mensagemDeErro(e) {
@@ -673,7 +815,8 @@ export class FigsomBot extends EventEmitter {
     const comigo = this.ehConversaComigo(sock, jid)
     if (this.soConversaComigo && !comigo) return
     if (comigo) this.jidComigo = jidNormalizedUser(jid)
-    const m = msg.message
+    // Com "mensagens temporárias" ligadas, o WhatsApp entrega o texto embrulhado (ephemeralMessage)
+    const m = normalizeMessageContent(msg.message)
     const cmd = interpretarComando(m?.conversation || m?.extendedTextMessage?.text || '')
     if (!cmd) return
     this.jaVistos.add(msg.key.id)
@@ -685,21 +828,28 @@ export class FigsomBot extends EventEmitter {
       return this.reagir(sock, msg, '✅')
     }
     if (cmd.comando === 'memes') {
-      const nomes = await this.listarMemes()
-      await this.responder(sock, jid, nomes.length
-        ? `🔊 memes:\n${nomes.join('\n')}\n\nPra usar: !criar nome`
-        : 'A pasta de memes está vazia. Ponha vídeos nela, ou guarde um com "!salvar <link> nome".')
-      this.log(`📋 Lista de memes enviada (${nomes.length}).`)
-      return this.reagir(sock, msg, '✅')
+      try {
+        const nomes = await this.listarMemes()
+        await this.responder(sock, jid, nomes.length
+          ? `🔊 memes:\n${nomes.join('\n')}\n\nPra usar: !criar nome`
+          : 'A pasta de memes está vazia. Ponha imagens, GIFs ou vídeos nela, ou guarde um com "!salvar <link> nome".')
+        this.log(`📋 Lista de memes enviada (${nomes.length}).`)
+        return this.reagir(sock, msg, '✅')
+      } catch (e) {
+        const texto = this.mensagemDeErro(e)
+        this.log(`✖ ${texto}`, 'erro')
+        await this.responder(sock, jid, `⚠️ ${texto}`)
+        return this.reagir(sock, msg, '❌')
+      }
     }
-    // ⏳ enquanto trabalha; depois ✅ ou ❌ na própria mensagem do comando
+    // ⏳ enquanto trabalha (ou espera na fila); depois ✅ ou ❌ na própria mensagem do comando
     await this.reagir(sock, msg, '⏳')
-    if (cmd.comando === 'salvar') {
-      return this.reagir(sock, msg, (await this.atenderSalvar(sock, jid, cmd)) ? '✅' : '❌')
-    }
-    const ok = await this.atenderCriar(sock, msg, jid, cmd)
-    if (ok && (await this.apagarPedidoSePreciso(sock, msg))) return
-    return this.reagir(sock, msg, ok ? '✅' : '❌')
+    const salvar = cmd.comando === 'salvar'
+    const ok = await this.pedirNaFila(sock, jid, (atual) => (salvar ? this.atenderSalvar(atual, jid, cmd) : this.atenderCriar(atual, msg, jid, cmd)))
+    if (ok === null) return
+    const atual = this.sock || sock
+    if (ok && !salvar && (await this.apagarPedidoSePreciso(atual, msg))) return
+    return this.reagir(atual, msg, ok ? '✅' : '❌')
   }
 
   // Reage à mensagem do comando (aparece na conversa "Você", em todos os aparelhos)
@@ -719,7 +869,7 @@ export class FigsomBot extends EventEmitter {
       const linhas = [`✅ Salvei na pasta de memes como *${r.nome}*.`]
       if (r.nome !== r.pedido) linhas.push(`(já tinha um "${r.pedido}", então usei outro nome)`)
       linhas.push(`Pra virar figurinha: !criar ${r.nome}`)
-      if (r.semAudio) linhas.push(`⚠️ Esse vídeo não tem som. Ponha na pasta de memes um áudio com o mesmo nome (ex.: ${r.nome}.mp3).`)
+      if (r.semAudio) linhas.push(`ℹ️ Esse vídeo não tem som: o !criar faz figurinha comum com ele. Pra figurinha com som, ponha na pasta de memes um áudio com o mesmo nome (ex.: ${r.nome}.mp3).`)
       await this.responder(sock, jid, linhas.join('\n'))
       return true
     } catch (e) {
@@ -730,49 +880,107 @@ export class FigsomBot extends EventEmitter {
     }
   }
 
+  // !criar e !fig. Decide pelo conteúdo: vídeo com som vira figurinha com som; imagem, GIF e vídeo sem som
+  // viram figurinha comum (!fig força a comum, mesmo com som).
   async atenderCriar(sock, msg, jid, cmd) {
     const opcoes = cmd.opcoes || {}
-    // De onde vem o vídeo: link no comando > nome > vídeo respondido > link na mensagem respondida
-    const citada = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage
+    const semSom = !!cmd.semSom
+    // O que foi respondido (normalizado: a mensagem citada também pode vir embrulhada)
+    const respondida = normalizeMessageContent(msg.message)?.extendedTextMessage?.contextInfo?.quotedMessage
+    const citada = normalizeMessageContent(respondida)
     const videoCitado = citada?.videoMessage || citada?.ptvMessage
-    const linkCitado = !cmd.link && !cmd.nome && !videoCitado
+    const imagemCitada = citada?.imageMessage
+    const figurinhaCitada = citada?.stickerMessage
+    const audioCitado = citada?.audioMessage
+    const haMidiaCitada = !!(videoCitado || imagemCitada || figurinhaCitada || audioCitado)
+    // respondeu algo que não é mídia nem texto: figurinha com som, por exemplo, não chega como figurinha
+    const citadaIlegivel = !!respondida && !haMidiaCitada && !citada?.conversation && !citada?.extendedTextMessage
+    // De onde vem: link no comando > nome > mídia respondida > link na mensagem respondida
+    const linkCitado = !cmd.link && !cmd.nome && !haMidiaCitada
       ? acharLink(citada?.conversation || citada?.extendedTextMessage?.text || citada?.extendedTextMessage?.matchedText)
       : undefined
     const link = cmd.link || linkCitado
     const origem = cmd.link ? this.descreverLink(cmd.link)
-      : cmd.nome ? cmd.nome
+      : cmd.nome ? (semSom ? cmd.nome : figurinhaCitada ? `${cmd.nome} + figurinha respondida` : audioCitado ? `${cmd.nome} + áudio respondido` : cmd.nome)
         : linkCitado ? `${this.descreverLink(linkCitado)} respondido`
-          : 'vídeo respondido'
+          : videoCitado ? 'vídeo respondido'
+            : imagemCitada ? 'imagem respondida'
+              : figurinhaCitada ? 'figurinha respondida'
+                : audioCitado ? 'áudio respondido'
+                  : 'nada respondido'
     this.log(`🎬 Pedido recebido: !${cmd.palavra} (${this.descrever(origem, opcoes)})`)
     if (cmd.ignorado) this.log(`Ignorei "${cmd.ignorado}": o !${cmd.palavra} com link não usa nome. Pra guardar com nome, use !salvar <link> nome.`, 'aviso')
     try {
       if (cmd.erro) throw new ErroFigsom('uso', cmd.erro)
-      if (this.problemaFormato) throw new ErroFigsom('formato', `Envio desligado: ${this.problemaFormato}. Atualize o figsom.`)
       let webp, ogg
+      if (cmd.nome && !semSom && citadaIlegivel) {
+        throw new ErroFigsom('uso', `Não consigo usar o que você respondeu (figurinha com som, por exemplo, não chega como figurinha). Pra usar só o meme, mande "!${cmd.palavra} ${cmd.nome}" sem responder nada.`)
+      }
+      if (cmd.nome && !semSom && (figurinhaCitada || audioCitado)) this.exigirFormato() // só pode sair com som
       if (link && !cmd.nome) {
-        ;({ webp, ogg } = await this.criarDoLink(link, opcoes))
+        ;({ webp, ogg } = await this.criarDoLink(link, opcoes, { semSom }))
+      } else if (cmd.nome && !semSom && figurinhaCitada) {
+        // figurinha recebida + som do meme
+        const { isLottie, mimetype } = figurinhaCitada
+        if (isLottie || (mimetype && mimetype !== 'image/webp')) {
+          throw new ErroFigsom('formato', 'Essa figurinha é de um tipo que o figsom não consegue usar (só WebP). Tente com outra.')
+        }
+        await comPastaTemp(async (dir) => {
+          const arq = path.join(dir, 'figurinha.webp')
+          this.log('⬇️  Baixando a figurinha...')
+          await this.baixarMidia(figurinhaCitada, arq, 'sticker')
+          const figurinha = await fs.readFile(arq)
+          if (!ehWebp(figurinha) || figurinha.length > LIMITE_WEBP) {
+            throw new ErroFigsom('formato', 'Não consegui usar essa figurinha: o arquivo não é um WebP válido ou passa de 1 MB.')
+          }
+          ;({ webp, ogg } = await this.carregarMeme(cmd.nome, opcoes, { figurinha }))
+        })
+      } else if (cmd.nome && !semSom && audioCitado) {
+        // áudio recebido + imagem do meme
+        await comPastaTemp(async (dir) => {
+          const arq = path.join(dir, 'audio.bin') // o ffmpeg reconhece pelo conteúdo
+          this.log('⬇️  Baixando o áudio...')
+          await this.baixarMidia(audioCitado, arq, 'audio')
+          ;({ webp, ogg } = await this.carregarMeme(cmd.nome, opcoes, { audioExterno: arq }))
+        })
       } else if (cmd.nome) {
-        ;({ webp, ogg } = await this.carregarMeme(cmd.nome, opcoes))
+        ;({ webp, ogg } = await this.carregarMeme(cmd.nome, opcoes, { semSom }))
       } else if (videoCitado) {
         await comPastaTemp(async (dir) => {
           const tmp = path.join(dir, 'video.mp4')
           this.log('⬇️  Baixando o vídeo...')
-          await this.baixarVideo(videoCitado, tmp)
-          this.log('⚙️  Convertendo vídeo em figurinha + áudio...')
+          await this.baixarMidia(videoCitado, tmp, 'video')
+          this.log('⚙️  Convertendo...')
           // vídeos do WhatsApp são sempre MP4/MOV: força o formato em vez de deixar o ffmpeg adivinhar
-          ogg = await paraOgg(tmp, { ...opcoes, formato: 'mov' })
-          webp = await paraWebp(tmp, { ...opcoes, formato: 'mov' })
+          const conv = { ...opcoes, formato: 'mov' }
+          // GIF do WhatsApp chega como vídeo marcado "gifPlayback": sem som
+          ogg = semSom || videoCitado.gifPlayback ? null : await oggOuNada(tmp, conv)
+          webp = ogg ? await paraWebp(tmp, conv) : await paraFigurinhaAnimada(tmp, conv)
         })
+      } else if (imagemCitada) {
+        await comPastaTemp(async (dir) => {
+          const tmp = path.join(dir, 'imagem')
+          this.log('⬇️  Baixando a imagem...')
+          await this.baixarMidia(imagemCitada, tmp, 'image')
+          this.log('⚙️  Convertendo...')
+          webp = await paraFigurinhaParada(tmp, opcoes)
+        })
+      } else if (figurinhaCitada) {
+        throw new ErroFigsom('uso', 'Pra pôr som numa figurinha, responda ela com "!criar nome" (o nome de um meme da pasta; "!memes" mostra a lista).')
+      } else if (audioCitado) {
+        throw new ErroFigsom('uso', 'Pra usar esse áudio, responda ele com "!criar nome" (o nome de um meme da pasta, com a imagem ou o vídeo; "!memes" mostra a lista).')
+      } else if (citadaIlegivel) {
+        throw new ErroFigsom('uso', 'Não consigo usar o que você respondeu. Responda uma imagem, GIF ou vídeo (ou uma mensagem com link do X/TikTok).')
       } else {
-        throw new ErroFigsom('uso', 'Responda um vídeo (ou uma mensagem com link do X/TikTok) com "!criar", ou use "!criar <link>" ou "!criar nome".')
+        throw new ErroFigsom('uso', 'Responda uma imagem, GIF ou vídeo (ou uma mensagem com link do X/TikTok) com "!criar", ou use "!criar <link>" ou "!criar nome".')
       }
-      await this.enviarParaMim(sock, jid, webp, ogg)
+      await this.enviarParaMim(sock, jid, webp, ogg || undefined)
       return true
     } catch (e) {
       const texto = this.mensagemDeErro(e)
       this.log(`✖ ${texto}`, 'erro')
-      // quem manda link ou erra o comando geralmente está no celular: responde lá também
-      if (link || cmd.erro) await this.responder(sock, jid, `⚠️ ${texto}`)
+      // quem pede pelo celular não olha a Atividade no computador: o motivo vai na conversa também
+      await this.responder(sock, jid, `⚠️ ${texto}`)
       return false
     }
   }
